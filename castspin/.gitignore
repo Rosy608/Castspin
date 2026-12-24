@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*$py.class
+out/
+blender_path.json
+*.egg-info/
+build/
+dist/
+.pytest_cache/

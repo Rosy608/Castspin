@@ -1,0 +1,161 @@
+
+================================================================================================
+1. Sample and Trial Composition
+================================================================================================
+cohort  N  trials  trials_per_subject
+  COH1 17    7140               420.0
+  COH2  4    1728               432.0
+  COH3  7    3024               432.0
+  COH4  2     864               432.0
+Total: 30 participants / 12756 trials (main reproduction task)
+Static detection: 30 participants / 2400 trials
+Dynamic detection: 30 participants / 2400 trials
+
+================================================================================================
+2. Randomization and Orientation-Condition Balance
+================================================================================================
+sub cohort  trials  n_angles  trials_per_cell    chi2     p  mean_angle
+S01   COH1     420        40           35.000 185.472 0.676     178.279
+S02   COH1     420        40           35.000 208.194 0.246     178.836
+S03   COH1     420        40           35.000 200.008 0.388     179.350
+S04   COH1     420        40           35.000 219.425 0.111     186.807
+S05   COH1     420        40           35.000 185.472 0.676     178.279
+S06   COH1     420        40           35.000 185.472 0.676     178.279
+S07   COH1     420        40           35.000 201.140 0.366     178.343
+S08   COH1     420        40           35.000 185.472 0.676     178.279
+... total 30 participants; participants with chi2 < 1e-6: 13 / 30
+Note: Cohorts with chi2 = 0 have strictly orthogonal condition x stop-orientation grids; orientation covariates adjust for non-orthogonal cohorts.
+
+Trial-sequence uniqueness:
+cohort  N  unique_sequences
+  COH1 17                 8
+  COH2  4                 4
+  COH3  7                 7
+  COH4  2                 2
+
+================================================================================================
+3. Shadow Weight w (Primary Analysis: Conflicting-Shadow Trials, delta != 0)
+================================================================================================
+Model (Eq. 7): err = beta0 + w * delta + sum_k gamma_k * f_k(theta_stop); fitted per participant x shape across conflicting-shadow trials (delta in {-20, -10, +10, +20}).
+w_diff = w(short) - w(long). Exact JZS Bayes factors (Rouder et al., 2009; r = 0.707).
+
+ group  N  w_long  w_short  w_diff   ci_lo  ci_hi       t      p    BF10 n_pos  sign_p  loo_worst_p loo_worst_sub
+  COH1 17 -0.0291   0.0520  0.0811  0.0097 0.1524  2.4095 0.0284  2.2999 11/17  0.3323       0.0569           S11
+  COH2  4 -0.0404   0.1766  0.2169  0.0308 0.4031  3.7091 0.0341  3.0895   4/4  0.1250       0.1166           S18
+  COH3  7  0.0030   0.0343  0.0313 -0.0268 0.0895  1.3173 0.2358  0.6703   4/7  1.0000       0.4885           S23
+  COH4  2  0.0221   0.0114 -0.0106 -1.2998 1.2785 -0.1050 0.9334  0.5262   1/2  1.0000          NaN              
+COH2-4 13 -0.0074   0.0745  0.0820  0.0053 0.1587  2.3283 0.0382  1.9876  9/13  0.2668       0.0762           S18
+   All 30 -0.0197   0.0618  0.0815  0.0324 0.1306  3.3936 0.0020 17.9116 20/30  0.0987       0.0040           S11
+
+--- Robustness and Sensitivity Checks for w_diff ---
+  Primary (delta != 0, ori-adjusted)       N=30  w_diff=+0.0815  95%CI=[+0.0324, +0.1306]  t=3.394  p=0.0020  BF10=17.91  pos=20/30
+  Including delta=0 (all trials, ori-adj)  N=30  w_diff=+0.0802  95%CI=[+0.0317, +0.1288]  t=3.381  p=0.0021  BF10=17.42  pos=20/30
+  Uncorrected (delta != 0, no ori basis)   N=30  w_diff=+0.0662  95%CI=[+0.0182, +0.1143]  t=2.820  p=0.0086  BF10=5.13  pos=20/30
+  Unadjusted trials (adjSteps == 0): 2114 / 12756 (16.6%)
+  Adjusted trials only (adjSteps > 0)      N=30  w_diff=+0.0904  95%CI=[+0.0321, +0.1487]  t=3.172  p=0.0036  BF10=10.90  pos=21/30
+  Illuminant LL only                       N=30  w_diff=+0.0964  95%CI=[+0.0149, +0.1780]  t=2.418  p=0.0221  BF10=2.32  pos=23/30
+  Illuminant RL only                       N=30  w_diff=+0.0698  95%CI=[-0.0059, +0.1455]  t=1.885  p=0.0695  BF10=0.92  pos=18/30
+  Paired illuminant contrast (LL - RL): diff=+0.0266, t(29)=0.44, p=0.6634, BF01=4.70
+  Offset magnitude |delta| = 10 deg only   N=30  w_diff=+0.0972  95%CI=[-0.0023, +0.1968]  t=1.997  p=0.0553  BF10=1.10  pos=19/30
+  Offset magnitude |delta| = 20 deg only   N=30  w_diff=+0.0782  95%CI=[+0.0306, +0.1258]  t=3.358  p=0.0022  BF10=16.52  pos=19/30
+  Paired offset contrast (|delta|=10 - |delta|=20): diff=+0.0191, t(29)=0.42, p=0.6750, BF01=4.73
+  Nonparametric / outlier diagnostics (primary N=30):
+    Wilcoxon signed-rank: W = 90.0, p = 0.0026
+    Median = +0.0485; Hodges-Lehmann = +0.0653; 10% trimmed = +0.0629; 20% trimmed = +0.0576
+    Bootstrap 95% CI (20,000 resamples, seed=0): [+0.0381, +0.1294]
+    Largest individual w_diff: S05 = +0.4386 (17.9% of sum); omitting S05 -> t(28)=3.242, p=0.0031, BF10=12.57
+    Worst-case LOO participant: S11 (w_diff=+0.3315); omitting S11 -> t(28)=3.141, p=0.0040, BF10=10.07
+
+================================================================================================
+4. Cross-Condition Precision: Residual SD Ratios (Exact OLS sqrt(RSS / (n - k)))
+================================================================================================
+Per participant x condition: err ~ 1 [+ delta] + ori(theta_stop); residual SD = sqrt(RSS / (n - k)).
+Paired across participants on the log scale: ratio = exp(mean(log(SD_a / SD_b))).
+
+contrast                       description  ratio  ci_lo  ci_hi      p      BF10   BF01  N
+     C/A    Consistent vs No-shadow (Long) 1.0386 0.9679 1.1145 0.2809    0.3367 2.9697 30
+     E/A   Conflicting vs No-shadow (Long) 1.0858 1.0308 1.1437 0.0030   12.6397 0.0791 30
+     E/C  Conflicting vs Consistent (Long) 1.0454 0.9939 1.0996 0.0825    0.8090 1.2361 30
+     D/B   Consistent vs No-shadow (Short) 0.9658 0.9002 1.0363 0.3207    0.3098 3.2282 30
+     F/B  Conflicting vs No-shadow (Short) 0.9774 0.9213 1.0370 0.4362    0.2589 3.8629 30
+     F/D Conflicting vs Consistent (Short) 1.0120 0.9519 1.0760 0.6933    0.2092 4.7794 30
+     B/A         Short vs Long (No-shadow) 1.2077 1.1301 1.2907 0.0000 7141.9255 0.0001 30
+     F/E       Short vs Long (Conflicting) 1.0872 1.0280 1.1498 0.0048    8.4377 0.1185 30
+
+================================================================================================
+5. Cross-Condition Precision: Mean Absolute Error |err| (Independent Estimator)
+================================================================================================
+Per participant x condition mean |adjErrDeg|, paired on the log scale.
+
+contrast                       description  ratio  ci_lo  ci_hi      p        BF10   BF01  N
+     C/A    Consistent vs No-shadow (Long) 1.0594 1.0054 1.1162 0.0317      1.7270 0.5790 30
+     E/A   Conflicting vs No-shadow (Long) 1.0723 1.0250 1.1218 0.0036     10.7375 0.0931 30
+     E/C  Conflicting vs Consistent (Long) 1.0122 0.9705 1.0558 0.5597      0.2283 4.3804 30
+     D/B   Consistent vs No-shadow (Short) 0.9880 0.9366 1.0422 0.6478      0.2145 4.6610 30
+     F/B  Conflicting vs No-shadow (Short) 0.9954 0.9456 1.0478 0.8555      0.1975 5.0638 30
+     F/D Conflicting vs Consistent (Short) 1.0075 0.9569 1.0607 0.7693      0.2025 4.9389 30
+     B/A         Short vs Long (No-shadow) 1.3388 1.2311 1.4559 0.0000 188098.8513 0.0000 30
+     F/E       Short vs Long (Conflicting) 1.2428 1.1560 1.3361 0.0000  16404.2141 0.0001 30
+
+Mean and median |err| by condition:
+      mean_abs_err  median_abs_err  trials
+cond                                      
+A            11.25            8.52    1063
+B            14.97           12.24    1063
+C            12.09            9.74    1063
+D            14.80           12.38    1063
+E            12.10            9.22    4252
+F            14.97           12.01    4252
+
+Mean |err| as a function of shadow offset |delta| (delta=0 from C/D) with Cousineau-Morey within-subject SE:
+shape  abs_delta  mean_abs_err  subj_mean_abs_err  median_abs_err  se_within
+ Long          0        12.087             12.113           9.745      0.222
+ Long         10        12.092             12.115           9.130      0.226
+ Long         20        12.107             12.131           9.301      0.226
+Short          0        14.798             14.823          12.377      0.281
+Short         10        15.118             15.144          12.399      0.215
+Short         20        14.821             14.849          11.689      0.241
+
+Per-participant |err| ~ |delta| slopes:
+      metric  N   slope   ci_lo  ci_hi      p   BF01
+        Long 30  0.0010 -0.0325 0.0345 0.9524 5.1351
+       Short 30 -0.0031 -0.0421 0.0359 0.8710 5.0801
+Short - Long 30 -0.0041 -0.0651 0.0568 0.8912 5.0985
+
+Shape x Shadow-Presence interaction (difference of log ratios):
+            interaction  N  ratio  ci_lo  ci_hi      p   BF10
+ Consistent (C/A)/(D/B) 30 1.0722 1.0004 1.1491 0.0487 1.2219
+Conflicting (E/A)/(F/B) 30 1.0773 1.0090 1.1501 0.0273 1.9525
+
+================================================================================================
+6. Explicit Conflict-Detection Control Tasks (Static / Dynamic)
+================================================================================================
+   task   delta  N  mean_val  sd_val      p      BF10
+ Static       5 30    0.0219  0.3162 0.7071    0.2078
+ Static      10 30    0.2176  0.4996 0.0238    2.1822
+ Static      20 30    0.5972  0.6376 0.0000 1254.6303
+ Static FA_rate 30    0.3567  0.1765    NaN       NaN
+Dynamic       5 30    0.0466  0.3048 0.4091    0.2682
+Dynamic      10 30    0.0536  0.3873 0.4548    0.2531
+Dynamic      20 30    0.3376  0.5660 0.0028   13.4757
+Dynamic FA_rate 30    0.2517  0.1643    NaN       NaN
+
+Static vs Dynamic (paired across participants):
+  |delta|=10 deg: Static - Dynamic = +0.164, t(29) = +1.30, p = 0.2036, BF10 = 0.42
+  |delta|=20 deg: Static - Dynamic = +0.260, t(29) = +1.72, p = 0.0964, BF10 = 0.72
+
+Correlations between explicit detection d' (|delta|=20 deg) and main-task w_diff:
+  Static d'(20 deg) vs w_diff (N=30): r = +0.0166, p = 0.9308
+  Dynamic d'(20 deg) vs w_diff (N=30): r = +0.0568, p = 0.7655
+
+Static detection sensitivity check (500 ms exposure only, excluding S01-S04 800 ms):
+        task   delta  N  mean_val  sd_val      p     BF10
+Static_500ms       5 26   -0.0006  0.3273 0.9920   0.2072
+Static_500ms      10 26    0.1809  0.4228 0.0388   1.5451
+Static_500ms      20 26    0.5047  0.5538 0.0001 284.9552
+Static_500ms FA_rate 26    0.3635  0.1852    NaN      NaN
+  500ms-only |delta|=10 deg: Static - Dynamic = +0.116, t(25) = +1.03, p = 0.3148
+  500ms-only |delta|=20 deg: Static - Dynamic = +0.260, t(25) = +1.77, p = 0.0883
+
+Saved results/fig_main.png
+Saved results/fig_abs.png

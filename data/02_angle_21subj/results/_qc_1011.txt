@@ -1,0 +1,83 @@
+SUB 00: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 01: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 02: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 03: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 04: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 05: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 06: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 07: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 08: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 09: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 10: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 11: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 12: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 13: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 14: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 15: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 16: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 17: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 18: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 19: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 20: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+SUB 21: Exp1 trials=360, nTotalTrials=360, angleDiffs=[[ 0 15 30 45 60]], speedSteps=[[0 1 2 3]]
+
+总被试数: 22   总试次: 7920
+
+各被试试次数:
+sub
+0     360
+1     360
+2     360
+3     360
+4     360
+5     360
+6     360
+7     360
+8     360
+9     360
+10    360
+11    360
+12    360
+13    360
+14    360
+15    360
+16    360
+17    360
+18    360
+19    360
+20    360
+21    360
+
+各被试 angleDiff 分布(去重):
+sub
+0     5
+1     5
+2     5
+3     5
+4     5
+5     5
+6     5
+7     5
+8     5
+9     5
+10    5
+11    5
+12    5
+13    5
+14    5
+15    5
+16    5
+17    5
+18    5
+19    5
+20    5
+21    5
+
+00 号被试概况:
+  试次: 360  angleDiff水平: [np.int64(0), np.int64(15), np.int64(30), np.int64(45), np.int64(60)]  speedStep: [np.int64(0), np.int64(1), np.int64(2), np.int64(3)]
+  rotType: {'RB': 180, 'LB': 180}
+  rtObj describe: {'count': 360.0, 'mean': 0.83, 'std': 0.34, 'min': 0.32, '25%': 0.61, '50%': 0.72, '75%': 0.93, 'max': 2.65}
+  errFrames describe: {'count': 360.0, 'mean': -4.66, 'std': 10.18, 'min': -45.0, '25%': -9.25, '50%': -4.0, '75%': 2.0, 'max': 19.0}
+  respObjFrame 值分布(前几): {7: 2, 8: 2, 9: 3, 10: 3, 11: 2, 12: 4, 13: 7, 14: 4, 15: 6, 16: 8}
+
+保存 _exp1_long_1011.csv, 共 7920 行
