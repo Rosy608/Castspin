@@ -18,10 +18,12 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 
 import numpy as np
 
+from . import compose as comp_mod
 from .mesh import Mesh
 
 CANDIDATES = [
@@ -167,12 +169,33 @@ def save_geom(mesh: Mesh, path: str):
     )
 
 
+def _fmt_dur(sec: float) -> str:
+    sec = max(0, int(round(sec)))
+    m, s = divmod(sec, 60)
+    h, m = divmod(m, 60)
+    if h:
+        return '%dh%02dm%02ds' % (h, m, s)
+    if m:
+        return '%dm%02ds' % (m, s)
+    return '%ds' % s
+
+
 def render(mesh: Mesh, out_dir: str, cam, lights: dict, frames: int = 360,
            res: int = 540, init_offset: float = 45.0, attached: str = 'none',
            sun_angle_deg: float = 0.5, samples: int = 48, ground_size: float = 60.0,
            ground_gray: int = 213, blender: str | None = None,
-           progress=None, timeout: int = 7200) -> dict:
-    """Invoke headless Blender Cycles to render object and dual-illuminant shadow layers."""
+           progress=None, on_status=None, timeout: int = 7200,
+           frame_start: int = 1, frame_end: int | None = None,
+           export_composite: bool = False, delta_deg: int = 0,
+           bg=(194, 192, 194), export_gif: bool = False, gif_fps: int = 30,
+           keep_raw: bool = False, cancel_event=None,
+           echo: bool = True) -> dict:
+    """Invoke headless Blender Cycles to render object and dual-illuminant shadow layers.
+
+    Streams real-time per-pass, per-frame, and ETA progress both to the console
+    (when ``echo=True``) and to optional ``progress(done, total)`` /
+    ``on_status(pct, text)`` callbacks.
+    """
     exe = find_blender(blender)
     if not exe:
         return dict(
@@ -182,6 +205,21 @@ def render(mesh: Mesh, out_dir: str, cam, lights: dict, frames: int = 360,
             cmd='',
             log_tail='',
         )
+    n_tot = int(frames)
+    f_start = max(1, min(n_tot, int(frame_start)))
+    f_end = n_tot if frame_end is None else max(1, min(n_tot, int(frame_end)))
+    if f_start > f_end:
+        return dict(
+            ok=False,
+            msg='Invalid frame range: start (%d) > end (%d)' % (f_start, f_end),
+            cmd='',
+            log_tail='',
+        )
+    total_frames = f_end - f_start + 1
+    bg_rgb = comp_mod.parse_bg(bg)
+    if export_gif:
+        export_composite = True
+
     os.makedirs(out_dir, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix='castspin_bpy_')
     geom = os.path.join(tmp, 'geom.npz')
@@ -190,7 +228,11 @@ def render(mesh: Mesh, out_dir: str, cam, lights: dict, frames: int = 360,
     params = dict(
         geom_npz=geom,
         out_dir=os.path.abspath(out_dir),
-        frames=int(frames),
+        frames=n_tot,
+        frame_start=f_start,
+        frame_end=f_end,
+        export_composite=bool(export_composite),
+        delta_deg=int(round(delta_deg)),
         res=int(res),
         init_offset=float(init_offset),
         cam_pos=list(map(float, cam.pos)),
@@ -207,11 +249,30 @@ def render(mesh: Mesh, out_dir: str, cam, lights: dict, frames: int = 360,
     with open(pj, 'w', encoding='utf-8') as fh:
         json.dump(params, fh, ensure_ascii=False, indent=2)
 
+    def _emit(pct: float, text: str, to_console: bool = True):
+        if echo and to_console:
+            print('[CastSpin/Blender] ' + text, flush=True)
+        if on_status:
+            on_status(pct, text)
+
+    range_lbl = ('frame #%d' % f_start) if f_start == f_end else ('frames %d-%d (%d total)' % (f_start, f_end, total_frames))
+    _emit(0.0, 'Launching %s | %s | %d px | %d samples | sun %.1f deg'
+          % (os.path.basename(exe), range_lbl, int(res), int(samples), float(sun_angle_deg)))
+
     cmd = [exe, '-b', '--factory-startup', '--python', BPY, '--', pj]
     if progress:
-        progress(0, frames)
+        progress(0, total_frames)
     lines = []
     rc = -1
+    t_start = time.monotonic()
+    t_render_start = None
+    last_sample_echo = 0.0
+    cur_pass_done = 0
+    cur_total_passes = total_frames * ((len(lights) if (attached != 'none' and len(lights) > 1) else 1) + len(lights))
+    cur_frame_idx = 0
+    cur_frame_num = f_start
+    cancelled = False
+    stop_watch = threading.Event()
     try:
         proc = subprocess.Popen(
             cmd,
@@ -220,18 +281,84 @@ def render(mesh: Mesh, out_dir: str, cam, lights: dict, frames: int = 360,
             text=True,
             encoding='utf-8',
             errors='replace',
+            bufsize=1,
         )
-        t_start = time.monotonic()
+        if cancel_event is not None:
+            def _watch_cancel():
+                while not stop_watch.is_set():
+                    if cancel_event.is_set():
+                        try:
+                            proc.terminate()
+                        except Exception:
+                            pass
+                        try:
+                            proc.wait(timeout=2.0)
+                        except Exception:
+                            try:
+                                proc.kill()
+                            except Exception:
+                                pass
+                        break
+                    stop_watch.wait(0.15)
+            threading.Thread(target=_watch_cancel, daemon=True).start()
         assert proc.stdout is not None
         for line in proc.stdout:
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled = True
+                break
             lines.append(line)
-            if progress and line.startswith('[bpy] '):
-                tok = line[6:].strip()
-                if '/' in tok:
+            s = line.strip()
+            now = time.monotonic()
+            if s.startswith('[bpy] '):
+                tok = s[6:].strip()
+                if tok.startswith('cycles device:'):
+                    dev = tok.split(':', 1)[1].strip()
+                    _emit(1.0, 'Cycles device: %s | initializing geometry...' % dev)
+                elif tok.startswith('RANGE '):
+                    t_render_start = now
+                    _emit(2.0, 'Scene ready (%s) | rendering...' % tok[6:])
+                elif tok.startswith('PASS '):
+                    # Format: PASS p_done/p_tot frame=F idx=I/N layer=L
+                    parts = tok.split()
+                    pd_s, pt_s = parts[1].split('/', 1)
+                    cur_pass_done = int(pd_s)
+                    cur_total_passes = max(1, int(pt_s))
+                    kv = dict(p.split('=', 1) for p in parts[2:] if '=' in p)
+                    cur_frame_num = int(kv.get('frame', cur_frame_num))
+                    idx_s = kv.get('idx', '0/0')
+                    layer = kv.get('layer', '')
+                    pct = 100.0 * cur_pass_done / cur_total_passes
+                    elapsed = now - (t_render_start or t_start)
+                    eta = (elapsed / cur_pass_done) * (cur_total_passes - cur_pass_done)
+                    msg = ('Frame %s (#%04d) | %s | pass %d/%d (%.1f%%) | elapsed %s | ETA %s'
+                           % (idx_s, cur_frame_num, layer, cur_pass_done, cur_total_passes,
+                              pct, _fmt_dur(elapsed), _fmt_dur(eta)))
+                    _emit(pct, msg)
+                elif tok.startswith('FRAME '):
+                    parts = tok.split()
+                    fi_s, fn_s = parts[1].split('/', 1)
+                    cur_frame_idx = int(fi_s)
+                    if progress:
+                        progress(cur_frame_idx, int(fn_s))
+                elif '/' in tok:
                     parts = tok.split('/', 1)
-                    if parts[0].isdigit() and parts[1].isdigit():
+                    if parts[0].isdigit() and parts[1].isdigit() and progress:
                         progress(int(parts[0]), int(parts[1]))
-            if time.monotonic() - t_start > timeout:
+            elif 'Sample ' in s and '/' in s and (now - last_sample_echo) >= 1.5:
+                # Blender Cycles prints lines like: Fra:1 Mem:42M | Sample 16/48
+                samp_part = s.split('Sample ', 1)[1].split()[0]
+                if '/' in samp_part:
+                    sp = samp_part.split('/', 1)
+                    if sp[0].isdigit() and sp[1].isdigit():
+                        last_sample_echo = now
+                        frac = (cur_pass_done + float(sp[0]) / max(1.0, float(sp[1]))) / max(1, cur_total_passes)
+                        pct = min(99.5, 100.0 * frac)
+                        elapsed = now - (t_render_start or t_start)
+                        msg = ('Rendering frame %d/%d (#%04d) | Sample %s | %.1f%% | elapsed %s'
+                               % (min(total_frames, cur_frame_idx + 1), total_frames,
+                                  cur_frame_num, samp_part, pct, _fmt_dur(elapsed)))
+                        _emit(pct, msg)
+            if now - t_start > timeout:
                 proc.kill()
                 proc.wait()
                 return dict(
@@ -241,9 +368,21 @@ def render(mesh: Mesh, out_dir: str, cam, lights: dict, frames: int = 360,
                     log_tail=''.join(lines)[-3000:],
                 )
         rc = proc.wait()
+        if cancel_event is not None and cancel_event.is_set():
+            cancelled = True
     finally:
+        stop_watch.set()
         shutil.rmtree(tmp, ignore_errors=True)
     tail = ''.join(lines)[-3000:]
+    if cancelled:
+        _emit(0.0, 'Cancelled by user.')
+        return dict(
+            ok=False,
+            cancelled=True,
+            msg='Cancelled by user',
+            cmd=' '.join(cmd),
+            log_tail=tail,
+        )
     ok = (
         rc == 0
         and os.path.isdir(os.path.join(out_dir, 'object'))
@@ -251,13 +390,37 @@ def render(mesh: Mesh, out_dir: str, cam, lights: dict, frames: int = 360,
     )
     if ok:
         try:
+            _emit(98.5, 'Converting Cycles shadow passes to RGBA alpha...')
             convert_shadow(out_dir, list(lights))
+            if not keep_raw:
+                shutil.rmtree(os.path.join(out_dir, 'shadow_raw'), ignore_errors=True)
+            if export_composite:
+                _emit(99.2, 'Compositing RGB object + shadow frames (delta=%+d deg, bg=%s)...'
+                      % (int(round(delta_deg)), bg_rgb))
+                n_comp = export_composites(
+                    out_dir, list(lights),
+                    frame_start=f_start, frame_end=f_end,
+                    delta_deg=int(round(delta_deg)), n_frames=n_tot,
+                    bg=bg_rgb,
+                )
+                _emit(99.6, 'Saved %d composite RGB frame(s) -> composite/{%s}/'
+                      % (n_comp, ','.join(lights)))
+            gifs = {}
+            if export_gif and total_frames >= 2:
+                _emit(99.8, 'Encoding animated GIF preview(s)...')
+                for lt in lights:
+                    gif_p = os.path.join(out_dir, 'preview_%s.gif' % lt)
+                    n_g = comp_mod.save_gif_from_dir(
+                        os.path.join(out_dir, 'composite', lt), gif_p, fps=gif_fps
+                    )
+                    if n_g:
+                        gifs[lt] = os.path.basename(gif_p)
             meta = dict(
                 renderer='blender_cycles',
                 blender_exe=exe,
                 mesh=dict(verts=mesh.n_verts, tris=mesh.n_tris),
                 params=dict(
-                    frames=int(frames),
+                    frames=n_tot,
                     res=int(res),
                     init_offset=float(init_offset),
                     fov_deg=float(cam.fov),
@@ -268,8 +431,20 @@ def render(mesh: Mesh, out_dir: str, cam, lights: dict, frames: int = 360,
                 lights=list(lights),
                 angle_law='theta(f) = init_offset + (f-1)*360/(frames-1)',
             )
+            if f_start != 1 or f_end != n_tot:
+                meta['frame_range'] = [f_start, f_end]
+            if export_composite:
+                meta['composite'] = dict(
+                    delta_deg=int(round(delta_deg)),
+                    bg=list(bg_rgb),
+                    layers={lt: 'composite/' + lt for lt in lights},
+                )
+            if gifs:
+                meta['gifs'] = gifs
             with open(os.path.join(out_dir, 'render_params.json'), 'w', encoding='utf-8') as fh:
                 json.dump(meta, fh, ensure_ascii=False, indent=2)
+            _emit(100.0, 'Completed %d frame(s) in %s -> %s'
+                  % (total_frames, _fmt_dur(time.monotonic() - t_start), out_dir))
         except Exception as e:                              # noqa: BLE001
             return dict(
                 ok=False,
@@ -277,9 +452,11 @@ def render(mesh: Mesh, out_dir: str, cam, lights: dict, frames: int = 360,
                 cmd=' '.join(cmd),
                 log_tail=tail,
             )
+    else:
+        _emit(0.0, 'Failed (Blender exited with code %s)' % rc)
     return dict(
         ok=ok,
-        msg='Completed' if ok else 'Blender exited with code %s' % rc,
+        msg='Completed (%s)' % range_lbl if ok else 'Blender exited with code %s' % rc,
         cmd=' '.join(cmd),
         log_tail=tail,
     )
@@ -308,5 +485,51 @@ def convert_shadow(out_dir: str, keys, bright_pct: float = 90.0) -> int:
             img = np.zeros(a.shape + (4,), np.uint8)
             img[:, :, 3] = (alpha * 255.0 + 0.5).astype(np.uint8)
             Image.fromarray(img, 'RGBA').save(os.path.join(dst, f))
+            n_done += 1
+    return n_done
+
+
+def export_composites(out_dir: str, keys, frame_start: int = 1, frame_end: int | None = None,
+                      delta_deg: int = 0, n_frames: int = 360,
+                      bg: tuple[int, int, int] = (194, 192, 194)) -> int:
+    """Alpha-composite object + shadow RGBA layers into ready-to-view RGB PNGs under composite/<light>/."""
+    from PIL import Image
+
+    obj_root = os.path.join(out_dir, 'object')
+    if frame_end is None:
+        nums = sorted(
+            int(os.path.splitext(f)[0])
+            for f in os.listdir(obj_root)
+            if f.lower().endswith('.png') and os.path.splitext(f)[0].isdigit()
+        )
+    else:
+        nums = list(range(int(frame_start), int(frame_end) + 1))
+
+    n_done = 0
+    for k in keys:
+        obj_dir = os.path.join(out_dir, 'object_' + k)
+        if not os.path.isdir(obj_dir):
+            obj_dir = obj_root
+        shd_dir = os.path.join(out_dir, 'shadow', k)
+        if not os.path.isdir(shd_dir):
+            continue
+        dst_dir = os.path.join(out_dir, 'composite', k)
+        os.makedirs(dst_dir, exist_ok=True)
+        for f in nums:
+            p_obj = os.path.join(obj_dir, '%04d.png' % f)
+            if not os.path.isfile(p_obj):
+                continue
+            g = ((f - 1 - int(round(delta_deg))) % max(1, int(n_frames))) + 1
+            p_shd = os.path.join(shd_dir, '%04d.png' % g)
+            if not os.path.isfile(p_shd):
+                p_shd = os.path.join(shd_dir, '%04d.png' % f)
+            if not os.path.isfile(p_shd):
+                continue
+            obj_im = Image.open(p_obj).convert('RGBA')
+            shd_im = Image.open(p_shd).convert('RGBA')
+            base = Image.new('RGBA', obj_im.size, tuple(bg) + (255,))
+            base = Image.alpha_composite(base, shd_im)
+            base = Image.alpha_composite(base, obj_im)
+            base.convert('RGB').save(os.path.join(dst_dir, '%04d.png' % f))
             n_done += 1
     return n_done

@@ -53,6 +53,10 @@ python -m castspin gui
 # Export 360-frame RGBA object + dual-illuminant (LL/RL) shadow sprites from any 3D mesh
 python -m castspin make --mesh castspin/assets/demo_chair.obj --up-axis y --pivot auto --cam-elev 35 --light-elev 45 --light-azim -60 --out out/chair
 
+# Export only a single frame (e.g., Frame 90) or a custom sub-range with composite RGB + GIF preview
+python -m castspin make --builtin --start-frame 90 --end-frame 90 --composite --bg black --out out/rod_f90
+python -m castspin make --builtin --start-frame 60 --end-frame 120 --composite --gif --workers 0 --out out/rod_60_120
+
 # Export built-in bent-rod benchmark (long or --short)
 python -m castspin make --builtin --frames 360 --out out/rod_long
 
@@ -78,6 +82,9 @@ python -m castspin blender --mesh castspin/assets/demo_chair.obj --up-axis y --s
 
 ```text
 out/my_stim/
+├── composite/
+│   ├── LL/            # Optional ready-to-view RGB composite frames (when --composite or GUI "Save Composite")
+│   └── RL/            # Optional right-illuminant RGB composite frames
 ├── object/            # 0001.png .. 0360.png (540x540 RGBA object sprites; LL when attached != none)
 ├── object_LL/         # Written alongside object_RL/ when --attached true|fake and dual lights are exported
 ├── object_RL/         # Right-illuminant matched attached-shading object sprites

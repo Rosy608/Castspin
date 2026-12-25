@@ -183,7 +183,11 @@ def main(argv=None):
     ap.add_argument('--mesh', default=None, help='Path to 3D mesh file (.obj, .ply, .stl, .3ds)')
     ap.add_argument('--builtin', action='store_true', help='Use built-in parametric bent-rod benchmark')
     ap.add_argument('--short', action='store_true', help='With --builtin: use shortened rod variant')
-    ap.add_argument('--frames', type=int, default=360, help='Number of rotation frames (default: 360)')
+    ap.add_argument('--frames', type=int, default=360, help='Total frames in full 360 deg cycle (default: 360)')
+    ap.add_argument('--start-frame', type=int, default=1, dest='start_frame',
+                    help='First 1-based frame index to render (default: 1)')
+    ap.add_argument('--end-frame', type=int, default=None, dest='end_frame',
+                    help='Last 1-based frame index to render inclusive (default: --frames; set equal to --start-frame for a single frame)')
     ap.add_argument('--res', type=int, default=None, help='Square sprite resolution in pixels (default: 540)')
     ap.add_argument('--init-offset', type=float, default=None, dest='init_offset',
                     help='Initial yaw angle at Frame 1 in degrees (default: 45.0)')
@@ -204,7 +208,17 @@ def main(argv=None):
     ap.add_argument('--attached', default=None, choices=['none', 'true', 'fake'],
                     help='Attached surface shading: none (flat white), true (light-consistent), fake (reversed)')
     ap.add_argument('--grid', action='store_true', help='Also export perspective ground grid background (bg/0001.png)')
-    ap.add_argument('--delta', type=int, default=0, help='Shadow-object phase mismatch in degrees (for compose)')
+    ap.add_argument('--composite', action='store_true',
+                    help='Also save ready-to-view RGB composite frames under composite/{LL,RL}/ (uses --delta and --bg)')
+    ap.add_argument('--gif', action='store_true',
+                    help='Also save looping animated GIF previews (preview_LL.gif / preview_RL.gif; implies --composite)')
+    ap.add_argument('--bg', default=None,
+                    help='Background color for composite/GIF/grid: preset (gray, midgray, black, white), gray 0-255, or R,G,B')
+    ap.add_argument('--workers', type=int, default=1,
+                    help='CPU worker processes for make (default: 1; use 0 for auto multicore speedup)')
+    ap.add_argument('--keep-raw', action='store_true', dest='keep_raw',
+                    help='Keep intermediate shadow_raw/ folder after Blender Cycles alpha conversion')
+    ap.add_argument('--delta', type=int, default=0, help='Shadow-object phase mismatch in degrees (for compose / --composite)')
     ap.add_argument('--light', default='LL', choices=['LL', 'RL'], help='Illuminant side for compose/preview (default: LL)')
     ap.add_argument('--step', type=int, default=1, help='Frame sampling step (for compose/verify)')
     ap.add_argument('--frame', type=int, default=121, help='Reference object frame index (for preview)')
@@ -248,7 +262,14 @@ def main(argv=None):
         if a.cmd == 'make':
             meta = generate.generate(
                 src, a.out, frames=a.frames,
-                progress=lambda i, n: print('  %d/%d' % (i, n)),
+                frame_start=a.start_frame,
+                frame_end=a.end_frame,
+                export_composite=a.composite,
+                export_gif=a.gif,
+                bg=a.bg,
+                workers=a.workers,
+                delta_deg=a.delta,
+                progress=lambda i, n: print('  %d/%d (%.0f%%)' % (i, n, 100.0 * i / max(1, n)), flush=True),
                 **over,
             )
             print('Completed ->', a.out)
@@ -300,20 +321,29 @@ def main(argv=None):
             lt: render3d.light_vector(prm['light_elev_deg'], prm['light_azim_deg'][lt])
             for lt in ('LL', 'RL')
         }
+        f_end = a.frames if a.end_frame is None else a.end_frame
         print(
-            'Blender Cycles render: %d frames | %d px | %d samples | sun angle %.1f deg'
-            % (a.frames, prm['res'], a.samples, a.sun_angle)
+            'Blender Cycles render: frames %d-%d (of %d) | %d px | %d samples | sun angle %.1f deg'
+            % (a.start_frame, f_end, a.frames, prm['res'], a.samples, a.sun_angle),
+            flush=True,
         )
         res = B.render(
             mesh, a.out, cam, lights,
             frames=a.frames,
+            frame_start=a.start_frame,
+            frame_end=f_end,
+            export_composite=a.composite,
+            export_gif=a.gif,
+            bg=a.bg,
+            keep_raw=a.keep_raw,
+            delta_deg=a.delta,
             res=prm['res'],
             init_offset=prm['init_offset'],
             attached=prm['attached'],
             sun_angle_deg=a.sun_angle,
             samples=a.samples,
             blender=exe,
-            progress=lambda i, n: print('  %d/%d' % (i, n), flush=True) if i else None,
+            echo=True,
         )
         print(res['msg'])
         if not res['ok']:

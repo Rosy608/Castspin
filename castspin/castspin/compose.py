@@ -112,3 +112,73 @@ def mask_overlay(stim_root: str, frame: int = 45, light: str = 'LL',
            else 'Frame %d | Gray=Object Blue=Shadow(%s)') % (frame, light)
     dr.text((8, cell + 12), lbl, fill=(20, 20, 20), font=font)
     return out
+
+
+BG_PRESETS = {
+    'Light Gray (194)': (194, 192, 194),
+    'Mid Gray (128)':   (128, 128, 128),
+    'Black (0)':        (0, 0, 0),
+    'White (255)':      (255, 255, 255),
+}
+
+
+def parse_bg(val) -> tuple[int, int, int]:
+    """Parse a background color specification (tuple, preset name, grayscale int, or 'R,G,B')."""
+    if val is None:
+        return core.BG_GRAY
+    if isinstance(val, (tuple, list)) and len(val) == 3:
+        return tuple(max(0, min(255, int(c))) for c in val)
+    if isinstance(val, (int, float)):
+        g = max(0, min(255, int(round(val))))
+        return (g, g, g)
+    s = str(val).strip()
+    if s in BG_PRESETS:
+        return BG_PRESETS[s]
+    low = s.lower().replace(' ', '').replace('-', '').replace('_', '')
+    aliases = {
+        'gray': (194, 192, 194), 'lightgray': (194, 192, 194), 'default': (194, 192, 194),
+        'midgray': (128, 128, 128), 'grey': (194, 192, 194), 'midgrey': (128, 128, 128),
+        'black': (0, 0, 0), 'white': (255, 255, 255),
+    }
+    if low in aliases:
+        return aliases[low]
+    if ',' in s:
+        parts = [int(p.strip()) for p in s.split(',')]
+        if len(parts) == 3:
+            return tuple(max(0, min(255, c)) for c in parts)
+    if s.isdigit():
+        g = max(0, min(255, int(s)))
+        return (g, g, g)
+    raise ValueError('Invalid background color specification: %r' % (val,))
+
+
+def save_gif_from_dir(img_dir: str, out_gif: str, fps: int = 30,
+                      max_frames: int = 180, size: int | None = None) -> int:
+    """Assemble sorted PNG frames in ``img_dir`` into a looping animated GIF via Pillow."""
+    if not os.path.isdir(img_dir):
+        return 0
+    files = sorted(
+        f for f in os.listdir(img_dir)
+        if f.lower().endswith('.png') and os.path.splitext(f)[0].isdigit()
+    )
+    if len(files) < 2:
+        return 0
+    step = max(1, (len(files) + max_frames - 1) // max_frames)
+    sel = files[::step]
+    frames = []
+    for f in sel:
+        with Image.open(os.path.join(img_dir, f)) as im:
+            rgb = im.convert('RGB')
+            if size and rgb.size != (size, size):
+                rgb = rgb.resize((size, size), Image.LANCZOS)
+            frames.append(rgb.quantize(colors=128, method=Image.Quantize.MEDIANCUT))
+    dur_ms = max(20, int(round(1000.0 * step / max(1, int(fps)))))
+    frames[0].save(
+        out_gif,
+        save_all=True,
+        append_images=frames[1:],
+        duration=dur_ms,
+        loop=0,
+        optimize=True,
+    )
+    return len(frames)

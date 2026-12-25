@@ -2,12 +2,13 @@
 """castspin.generate — Batch 360-frame stimulus export from any 3D mesh or built-in model."""
 from __future__ import annotations
 
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import json
 import os
 
 import numpy as np
 
-from . import render3d
+from . import compose as comp_mod, render3d
 from .render3d import BG_GRAY
 from .mesh import Mesh, load
 
@@ -106,68 +107,217 @@ def prepare(src, p: dict):
     return place(m, p), issues
 
 
+def _render_single_frame_task(task):
+    """Top-level picklable worker rendering one frame index across object/shadow/composite layers."""
+    (i, n, verts, tris, cam_args, lt_vecs, lights, out_dir, p,
+     per_light_obj, export_composite, delta_f, bg_rgb, grid_path) = task
+    mesh = Mesh(verts, tris)
+    cam = render3d.Camera(*cam_args)
+    yaw = p['init_offset'] + (i - 1) * 360.0 / max(1, n - 1)
+    m = mesh.rotate_z(yaw)
+
+    grid_img = None
+    if export_composite and grid_path and os.path.isfile(grid_path):
+        from PIL import Image
+        with Image.open(grid_path) as gim:
+            grid_img = gim.convert('RGB')
+
+    obj_imgs = {}
+    if per_light_obj:
+        for idx_lt, lt in enumerate(lights):
+            lum, cover = render3d.object_layer(
+                m, cam, attached=p['attached'], light=lt_vecs[lt],
+                ambient=p['ambient'], ss=p['ss'],
+            )
+            img_obj = render3d.rgba_from_cover(cover, render3d.OBJ_RGB, lum)
+            img_obj.save(os.path.join(out_dir, 'object_' + lt, '%04d.png' % i))
+            obj_imgs[lt] = img_obj
+            if idx_lt == 0:
+                img_obj.save(os.path.join(out_dir, 'object', '%04d.png' % i))
+    else:
+        lum, cover = render3d.object_layer(
+            m, cam, attached=p['attached'], light=lt_vecs[lights[0]],
+            ambient=p['ambient'], ss=p['ss'],
+        )
+        img_obj = render3d.rgba_from_cover(
+            cover, render3d.OBJ_RGB, None if p['attached'] == 'none' else lum
+        )
+        img_obj.save(os.path.join(out_dir, 'object', '%04d.png' % i))
+        for lt in lights:
+            obj_imgs[lt] = img_obj
+
+    m_shd_comp = m if delta_f == 0.0 else mesh.rotate_z(yaw - delta_f)
+    for lt in lights:
+        shd = render3d.ground_shadow(
+            m, cam, lt_vecs[lt], ground_z=0.0,
+            ss=p['ss'], penumbra_px=p['penumbra_px'],
+        )
+        shd_img = render3d.rgba_from_cover(shd, render3d.SHD_RGB)
+        shd_img.save(os.path.join(out_dir, 'shadow', lt, '%04d.png' % i))
+        if export_composite:
+            if delta_f == 0.0:
+                shd_for_comp = shd_img
+            else:
+                shd_c = render3d.ground_shadow(
+                    m_shd_comp, cam, lt_vecs[lt], ground_z=0.0,
+                    ss=p['ss'], penumbra_px=p['penumbra_px'],
+                )
+                shd_for_comp = render3d.rgba_from_cover(shd_c, render3d.SHD_RGB)
+            comp = render3d.compose_preview(
+                obj_imgs[lt], shd_for_comp, bg=bg_rgb, grid=grid_img
+            )
+            comp.save(os.path.join(out_dir, 'composite', lt, '%04d.png' % i))
+    return i
+
+
 def generate(src, out_dir: str, frames=None, res=None,
-             lights=('LL', 'RL'), progress=None, **over):
-    """Export a complete multi-layer RGBA sprite library and render_params.json."""
+             lights=('LL', 'RL'), progress=None,
+             frame_start: int = 1, frame_end: int | None = None,
+             export_composite: bool = False, delta_deg: int = 0,
+             bg=BG_GRAY, export_gif: bool = False, gif_fps: int = 30,
+             workers: int = 1, cancel_event=None, **over):
+    """Export a complete or partial multi-layer RGBA sprite library and render_params.json."""
     p = dict(DEFAULTS)
     p.update(over)
     if frames:
         p['frames'] = int(frames)
     if res:
         p['res'] = int(res)
+    bg_rgb = comp_mod.parse_bg(bg)
+    if export_gif:
+        export_composite = True
+
+    n = int(p['frames'])
+    f_start = max(1, min(n, int(frame_start)))
+    f_end = n if frame_end is None else max(1, min(n, int(frame_end)))
+    if f_start > f_end:
+        raise ValueError('frame_start (%d) must be <= frame_end (%d)' % (f_start, f_end))
+    total = f_end - f_start + 1
 
     mesh, issues = prepare(src, p)
     source = (src.name or 'in-memory') if isinstance(src, Mesh) else os.path.abspath(src)
     cam = make_camera(mesh, p)
     os.makedirs(os.path.join(out_dir, 'object'), exist_ok=True)
+    grid_img = None
+    grid_path = None
     if p.get('grid'):
         os.makedirs(os.path.join(out_dir, 'bg'), exist_ok=True)
-        render3d.ground_grid(
-            cam, gap=p['grid_gap'], extent=p['grid_extent'], bg=BG_GRAY
-        ).save(os.path.join(out_dir, 'bg', '0001.png'))
+        grid_img = render3d.ground_grid(
+            cam, gap=p['grid_gap'], extent=p['grid_extent'], bg=bg_rgb
+        )
+        grid_path = os.path.join(out_dir, 'bg', '0001.png')
+        grid_img.save(grid_path)
     for lt in lights:
         os.makedirs(os.path.join(out_dir, 'shadow', lt), exist_ok=True)
+        if export_composite:
+            os.makedirs(os.path.join(out_dir, 'composite', lt), exist_ok=True)
     per_light_obj = (p['attached'] != 'none' and len(lights) > 1)
     if per_light_obj:
         for lt in lights:
             os.makedirs(os.path.join(out_dir, 'object_' + lt), exist_ok=True)
 
-    n = p['frames']
     lt_vecs = {
         lt: render3d.light_vector(p['light_elev_deg'], p['light_azim_deg'][lt])
         for lt in lights
     }
-    for i in range(1, n + 1):
-        yaw = p['init_offset'] + (i - 1) * 360.0 / max(1, n - 1)
-        m = mesh.rotate_z(yaw)
-        if per_light_obj:
-            for idx_lt, lt in enumerate(lights):
+    prog_step = 1 if total <= 60 else 5
+    delta_f = float(delta_deg)
+
+    if workers == 0:
+        n_workers = min(8, os.cpu_count() or 1) if total >= 16 else 1
+    else:
+        n_workers = max(1, int(workers))
+    if total < 8:
+        n_workers = 1
+
+    cancelled = False
+    if n_workers > 1:
+        cam_args = (cam.pos, cam.target, cam.fov, cam.res)
+        tasks = [
+            (i, n, mesh.verts, mesh.tris, cam_args, lt_vecs, list(lights),
+             out_dir, p, per_light_obj, export_composite, delta_f, bg_rgb, grid_path)
+            for i in range(f_start, f_end + 1)
+        ]
+        done = 0
+        with ProcessPoolExecutor(max_workers=n_workers) as pool:
+            futs = [pool.submit(_render_single_frame_task, t) for t in tasks]
+            for fut in as_completed(futs):
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                    for pending in futs:
+                        pending.cancel()
+                    break
+                fut.result()
+                done += 1
+                if progress and (done == 1 or done % prog_step == 0 or done == total):
+                    progress(done, total)
+    else:
+        for idx, i in enumerate(range(f_start, f_end + 1), 1):
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled = True
+                break
+            yaw = p['init_offset'] + (i - 1) * 360.0 / max(1, n - 1)
+            m = mesh.rotate_z(yaw)
+            obj_imgs = {}
+            if per_light_obj:
+                for idx_lt, lt in enumerate(lights):
+                    lum, cover = render3d.object_layer(
+                        m, cam, attached=p['attached'], light=lt_vecs[lt],
+                        ambient=p['ambient'], ss=p['ss'],
+                    )
+                    img_obj = render3d.rgba_from_cover(cover, render3d.OBJ_RGB, lum)
+                    img_obj.save(os.path.join(out_dir, 'object_' + lt, '%04d.png' % i))
+                    obj_imgs[lt] = img_obj
+                    if idx_lt == 0:
+                        img_obj.save(os.path.join(out_dir, 'object', '%04d.png' % i))
+            else:
                 lum, cover = render3d.object_layer(
-                    m, cam, attached=p['attached'], light=lt_vecs[lt],
+                    m, cam, attached=p['attached'], light=lt_vecs[lights[0]],
                     ambient=p['ambient'], ss=p['ss'],
                 )
-                img_obj = render3d.rgba_from_cover(cover, render3d.OBJ_RGB, lum)
-                img_obj.save(os.path.join(out_dir, 'object_' + lt, '%04d.png' % i))
-                if idx_lt == 0:
-                    img_obj.save(os.path.join(out_dir, 'object', '%04d.png' % i))
-        else:
-            lum, cover = render3d.object_layer(
-                m, cam, attached=p['attached'], light=lt_vecs[lights[0]],
-                ambient=p['ambient'], ss=p['ss'],
-            )
-            render3d.rgba_from_cover(
-                cover, render3d.OBJ_RGB, None if p['attached'] == 'none' else lum
-            ).save(os.path.join(out_dir, 'object', '%04d.png' % i))
+                img_obj = render3d.rgba_from_cover(
+                    cover, render3d.OBJ_RGB, None if p['attached'] == 'none' else lum
+                )
+                img_obj.save(os.path.join(out_dir, 'object', '%04d.png' % i))
+                for lt in lights:
+                    obj_imgs[lt] = img_obj
+
+            m_shd_comp = m if delta_f == 0.0 else mesh.rotate_z(yaw - delta_f)
+            for lt in lights:
+                shd = render3d.ground_shadow(
+                    m, cam, lt_vecs[lt], ground_z=0.0,
+                    ss=p['ss'], penumbra_px=p['penumbra_px'],
+                )
+                shd_img = render3d.rgba_from_cover(shd, render3d.SHD_RGB)
+                shd_img.save(os.path.join(out_dir, 'shadow', lt, '%04d.png' % i))
+                if export_composite:
+                    if delta_f == 0.0:
+                        shd_for_comp = shd_img
+                    else:
+                        shd_c = render3d.ground_shadow(
+                            m_shd_comp, cam, lt_vecs[lt], ground_z=0.0,
+                            ss=p['ss'], penumbra_px=p['penumbra_px'],
+                        )
+                        shd_for_comp = render3d.rgba_from_cover(shd_c, render3d.SHD_RGB)
+                    comp = render3d.compose_preview(
+                        obj_imgs[lt], shd_for_comp, bg=bg_rgb, grid=grid_img
+                    )
+                    comp.save(os.path.join(out_dir, 'composite', lt, '%04d.png' % i))
+            if progress and (idx == 1 or idx % prog_step == 0 or idx == total):
+                progress(idx, total)
+
+    if cancelled:
+        return dict(cancelled=True, mesh=dict(verts=mesh.n_verts, tris=mesh.n_tris))
+
+    gifs = {}
+    if export_gif and total >= 2:
         for lt in lights:
-            shd = render3d.ground_shadow(
-                m, cam, lt_vecs[lt], ground_z=0.0,
-                ss=p['ss'], penumbra_px=p['penumbra_px'],
+            gif_p = os.path.join(out_dir, 'preview_%s.gif' % lt)
+            n_g = comp_mod.save_gif_from_dir(
+                os.path.join(out_dir, 'composite', lt), gif_p, fps=gif_fps
             )
-            render3d.rgba_from_cover(shd, render3d.SHD_RGB).save(
-                os.path.join(out_dir, 'shadow', lt, '%04d.png' % i)
-            )
-        if progress and (i % 30 == 0 or i == n):
-            progress(i, n)
+            if n_g:
+                gifs[lt] = os.path.basename(gif_p)
 
     meta = dict(
         source=source,
@@ -184,6 +334,16 @@ def generate(src, out_dir: str, frames=None, res=None,
         lights=list(lights),
         angle_law='theta(f) = init_offset + (f-1)*360/(frames-1)',
     )
+    if f_start != 1 or f_end != n:
+        meta['frame_range'] = [f_start, f_end]
+    if export_composite:
+        meta['composite'] = dict(
+            delta_deg=int(round(delta_f)),
+            bg=list(bg_rgb),
+            layers={lt: 'composite/' + lt for lt in lights},
+        )
+    if gifs:
+        meta['gifs'] = gifs
     if per_light_obj:
         meta['object_layers'] = {lt: 'object_' + lt for lt in lights}
     with open(os.path.join(out_dir, 'render_params.json'), 'w', encoding='utf-8') as fh:

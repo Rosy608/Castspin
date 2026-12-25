@@ -199,9 +199,29 @@ def _sun_for_object(light_key):
 
 
 import shutil
-n = FRAMES
-for i in range(1, n + 1):
-    yaw = float(P['init_offset']) + (i - 1) * 360.0 / max(1, n - 1)
+f_start = max(1, min(FRAMES, int(P.get('frame_start', 1))))
+f_end = max(1, min(FRAMES, int(P.get('frame_end', FRAMES))))
+total_frames = max(1, f_end - f_start + 1)
+delta_deg = int(round(float(P.get('delta_deg', 0))))
+extra_shadow_frames = []
+if P.get('export_composite') and delta_deg != 0:
+    rendered_set = set(range(f_start, f_end + 1))
+    seen_extra = set()
+    for i in range(f_start, f_end + 1):
+        g = ((i - 1 - delta_deg) % max(1, FRAMES)) + 1
+        if g not in rendered_set and g not in seen_extra:
+            seen_extra.add(g)
+            extra_shadow_frames.append(g)
+
+passes_per_frame = (len(light_keys) if per_light_obj else 1) + len(light_keys)
+total_passes = total_frames * passes_per_frame + len(extra_shadow_frames) * len(light_keys)
+pass_done = 0
+
+log('RANGE %d-%d (%d frames, %d passes/frame, %d total passes)'
+    % (f_start, f_end, total_frames, passes_per_frame, total_passes))
+
+for idx, i in enumerate(range(f_start, f_end + 1), 1):
+    yaw = float(P['init_offset']) + (i - 1) * 360.0 / max(1, FRAMES - 1)
     obj.rotation_euler[2] = math.radians(yaw)
 
     set_visibility('object')
@@ -214,19 +234,41 @@ for i in range(1, n + 1):
             render_layer(dst_k)
             if idx_k == 0:
                 shutil.copy2(dst_k, os.path.join(OUT, 'object', '%04d.png' % i))
+            pass_done += 1
+            log('PASS %d/%d frame=%d idx=%d/%d layer=object_%s'
+                % (pass_done, total_passes, i, idx, total_frames, k))
     else:
         sun_k = _sun_for_object(light_keys[0]) if light_keys else sorted(suns)[0]
         for k_sun, o in suns.items():
             o.hide_render = (k_sun != sun_k)
         render_layer(os.path.join(OUT, 'object', '%04d.png' % i))
+        pass_done += 1
+        log('PASS %d/%d frame=%d idx=%d/%d layer=object'
+            % (pass_done, total_passes, i, idx, total_frames))
 
     set_visibility('shadow')
     for k in light_keys:
         for k_sun, o in suns.items():
             o.hide_render = (k_sun != k)
         render_layer(os.path.join(OUT, 'shadow_raw', k, '%04d.png' % i))
+        pass_done += 1
+        log('PASS %d/%d frame=%d idx=%d/%d layer=shadow_%s'
+            % (pass_done, total_passes, i, idx, total_frames, k))
 
-    if i % 10 == 0 or i == n or n <= 10:
-        log('%d/%d' % (i, n))
+    log('FRAME %d/%d frame=%d' % (idx, total_frames, i))
+    log('%d/%d' % (idx, total_frames))
+
+if extra_shadow_frames:
+    set_visibility('shadow')
+    for g in extra_shadow_frames:
+        yaw = float(P['init_offset']) + (g - 1) * 360.0 / max(1, FRAMES - 1)
+        obj.rotation_euler[2] = math.radians(yaw)
+        for k in light_keys:
+            for k_sun, o in suns.items():
+                o.hide_render = (k_sun != k)
+            render_layer(os.path.join(OUT, 'shadow_raw', k, '%04d.png' % g))
+            pass_done += 1
+            log('PASS %d/%d frame=%d idx=%d/%d layer=shadow_%s_delta'
+                % (pass_done, total_passes, g, total_frames, total_frames, k))
 
 log('DONE', OUT)

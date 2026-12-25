@@ -12,6 +12,7 @@ rendering software.
 """
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import threading
@@ -21,7 +22,7 @@ from tkinter import filedialog, messagebox, ttk
 import numpy as np
 from PIL import Image, ImageTk
 
-from . import core, render3d, verify
+from . import compose as comp_mod, core, render3d, verify
 from .generate import DEFAULTS
 from .mesh import load as load_mesh
 
@@ -121,6 +122,14 @@ class App(tk.Tk):
         self.off_x = tk.DoubleVar(value=0.0)
         self.off_y = tk.DoubleVar(value=0.0)
         self.builtin_long = tk.BooleanVar(value=True)
+        self.export_start = tk.IntVar(value=1)
+        self.export_end = tk.IntVar(value=core.N_FRAMES)
+        self.save_composite = tk.BooleanVar(value=True)
+        self.save_gif = tk.BooleanVar(value=False)
+        self.bg_choice = tk.StringVar(value='Light Gray (194)')
+        self.cycles_samples = tk.IntVar(value=48)
+        self.cycles_sun = tk.DoubleVar(value=14.0)
+        self._cancel_event = None
         self.scene_over = {}
 
         self.playing = False
@@ -172,7 +181,7 @@ class App(tk.Tk):
             ttk.Radiobutton(top, text=txt, value=val, variable=self.builtin_long,
                             command=self._on_builtin).pack(side='left', padx=(2, 4))
         ttk.Button(top, text='Export Frame', command=self.export).pack(side='left', padx=(8, 0))
-        ttk.Button(top, text='Export 360 Frames...', command=self.export_frames).pack(side='left', padx=6)
+        ttk.Button(top, text='Export Sequence...', command=self.export_frames).pack(side='left', padx=6)
         ttk.Button(top, text='Blender Cycles...', command=self.export_blender).pack(side='left')
 
         self.btn_play = ttk.Button(top, text='Play Rotation', command=self.toggle_play)
@@ -182,16 +191,62 @@ class App(tk.Tk):
         body.pack(side='top', fill='both', expand=True)
 
         # Pack bottom status bar first so it stays pinned to the bottom edge
-        self.status = ttk.Label(self, padding=(10, 2), anchor='w', relief='sunken')
-        self.status.pack(side='bottom', fill='x')
+        status_bar = ttk.Frame(self)
+        status_bar.pack(side='bottom', fill='x')
+        self.status = ttk.Label(status_bar, padding=(10, 2), anchor='w', relief='sunken')
+        self.status.pack(side='left', fill='x', expand=True)
+        self.pbar = ttk.Progressbar(status_bar, length=180, mode='determinate', maximum=100)
+        self.pbar.pack(side='right', padx=(4, 8), pady=2)
+        self.btn_cancel = ttk.Button(status_bar, text='Cancel', width=8,
+                                     command=self.cancel_task, state='disabled')
+        self.btn_cancel.pack(side='right', padx=(4, 2), pady=1)
 
-        strip = ttk.Frame(self)
+        # Blender Cycles settings + path strip
+        strip = ttk.Frame(self, padding=(10, 2, 0, 2))
         strip.pack(side='bottom', fill='x')
+        ttk.Label(strip, text='Cycles Samples:').pack(side='left')
+        self.sp_samples = ttk.Spinbox(strip, from_=4, to=512, increment=8, width=5,
+                                      textvariable=self.cycles_samples)
+        self.sp_samples.pack(side='left', padx=(4, 10))
+        ttk.Label(strip, text='Sun Angle (deg):').pack(side='left')
+        self.sp_sun = ttk.Spinbox(strip, from_=0.1, to=45.0, increment=0.5, width=5,
+                                  textvariable=self.cycles_sun)
+        self.sp_sun.pack(side='left', padx=(4, 12))
+        ttk.Button(strip, text='Save Preset...', width=12,
+                   command=self.save_preset).pack(side='left', padx=(4, 3))
+        ttk.Button(strip, text='Load Preset...', width=12,
+                   command=self.load_preset).pack(side='left', padx=(0, 8))
+
         ttk.Button(strip, text='Blender Path...', width=14,
                    command=self.choose_blender).pack(side='right', padx=(0, 8), pady=1)
         self.lbl_bpy = ttk.Label(strip, text='', anchor='e', foreground='#666')
         self.lbl_bpy.pack(side='right', padx=(0, 6))
         self._refresh_blender_label()
+
+        # Export Range, Background, Composite & GIF strip
+        export_bar = ttk.Frame(self, padding=(10, 2, 10, 2))
+        export_bar.pack(side='bottom', fill='x')
+        ttk.Label(export_bar, text='Export Range:').pack(side='left')
+        self.sp_start = ttk.Spinbox(export_bar, from_=1, to=core.N_FRAMES, width=5,
+                                    textvariable=self.export_start)
+        self.sp_start.pack(side='left', padx=(4, 2))
+        ttk.Label(export_bar, text='to').pack(side='left')
+        self.sp_end = ttk.Spinbox(export_bar, from_=1, to=core.N_FRAMES, width=5,
+                                  textvariable=self.export_end)
+        self.sp_end.pack(side='left', padx=(2, 6))
+        ttk.Button(export_bar, text='Current', width=8,
+                   command=self._set_range_current).pack(side='left', padx=(0, 3))
+        ttk.Button(export_bar, text='All (1-360)', width=10,
+                   command=self._set_range_all).pack(side='left')
+        ttk.Label(export_bar, text='BG:').pack(side='left', padx=(12, 3))
+        self.cb_bg = ttk.Combobox(export_bar, textvariable=self.bg_choice, width=15,
+                                  state='readonly', values=list(comp_mod.BG_PRESETS.keys()))
+        self.cb_bg.pack(side='left')
+        self.cb_bg.bind('<<ComboboxSelected>>', lambda e: self._on_bg_change())
+        ttk.Checkbutton(export_bar, text='Save Composite',
+                        variable=self.save_composite).pack(side='left', padx=(12, 4))
+        ttk.Checkbutton(export_bar, text='Save GIF',
+                        variable=self.save_gif).pack(side='left', padx=(4, 0))
 
         left = ttk.Frame(body)
         left.pack(side='left', fill='y')
@@ -751,20 +806,29 @@ class App(tk.Tk):
             return cam
         return render3d.Camera(cam.pos, cam.target, cam.fov, max(120, cam.res // 2))
 
+    def _bg_rgb(self):
+        return comp_mod.parse_bg(self.bg_choice.get())
+
+    def _on_bg_change(self):
+        self._grid_cache = None
+        self.render()
+
     def _grid_image(self, cam):
+        bg_rgb = self._bg_rgb()
         if not self.grid_on.get():
-            return Image.new('RGB', (cam.res, cam.res), BG)
+            return Image.new('RGB', (cam.res, cam.res), bg_rgb)
         key = (
             round(float(self.sl_elev.get()), 2),
             round(float(self.sl_azim.get()), 2),
             round(float(self.sl_gap.get()), 3),
             cam.res,
+            bg_rgb,
         )
         if self._grid_cache and self._grid_cache[0] == key:
             return self._grid_cache[1]
         g = render3d.ground_grid(
             cam, gap=float(self.sl_gap.get()),
-            extent=DEFAULTS.get('grid_extent', 6.0), bg=BG,
+            extent=DEFAULTS.get('grid_extent', 6.0), bg=bg_rgb,
         )
         self._grid_cache = (key, g)
         return g
@@ -849,36 +913,207 @@ class App(tk.Tk):
         img.save(p)
         self.status.configure(text='Exported frame to %s' % p)
 
+    def cancel_task(self):
+        if self._cancel_event is not None:
+            self._cancel_event.set()
+            self.btn_cancel.configure(state='disabled')
+            self.status.configure(text='Cancelling task...')
+
+    def save_preset(self):
+        p = filedialog.asksaveasfilename(
+            title='Save CastSpin Scene Preset',
+            defaultextension='.json',
+            filetypes=[('JSON Preset', '*.json')],
+            initialfile='castspin_preset.json',
+        )
+        if not p:
+            return
+        prm = self._params()
+        data = dict(
+            format='castspin_preset_v1',
+            params=prm,
+            ui=dict(
+                delta=int(self.delta.get()),
+                bg=self.bg_choice.get(),
+                export_start=int(self.export_start.get()),
+                export_end=int(self.export_end.get()),
+                save_composite=bool(self.save_composite.get()),
+                save_gif=bool(self.save_gif.get()),
+                cycles_samples=int(self.cycles_samples.get()),
+                cycles_sun=float(self.cycles_sun.get()),
+            ),
+        )
+        with open(p, 'w', encoding='utf-8') as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+        self.status.configure(text='Saved preset -> %s' % p)
+
+    def load_preset(self):
+        p = filedialog.askopenfilename(
+            title='Load CastSpin Preset or render_params.json',
+            filetypes=[('JSON Files', '*.json'), ('All Files', '*.*')],
+        )
+        if not p:
+            return
+        try:
+            raw = json.load(open(p, encoding='utf-8'))
+            prm = raw.get('params', raw)
+            ui = raw.get('ui', {})
+        except Exception as e:                              # noqa: BLE001
+            messagebox.showerror('Load Preset Failed', '%r' % (e,))
+            return
+
+        inv_up = {v: k for k, v in UP_AXIS_MAP.items()}
+        inv_piv = {v: k for k, v in PIVOT_MAP.items()}
+        inv_att = {v: k for k, v in ATTACHED_MAP.items()}
+
+        self._updating = True
+        try:
+            if prm.get('up_axis') in inv_up:
+                self.up_axis.set(inv_up[prm['up_axis']])
+            if prm.get('pivot') in inv_piv:
+                self.pivot.set(inv_piv[prm['pivot']])
+            if prm.get('attached') in inv_att:
+                self.attached.set(inv_att[prm['attached']])
+            if 'lift' in prm:
+                self.lift.set(float(prm['lift'])); self.sl_lift.set(float(prm['lift']))
+            if 'off_x' in prm:
+                self.off_x.set(float(prm['off_x'])); self.sl_ox.set(float(prm['off_x']))
+            if 'off_y' in prm:
+                self.off_y.set(float(prm['off_y'])); self.sl_oy.set(float(prm['off_y']))
+            if 'follow' in prm:
+                self.follow.set(bool(prm['follow']))
+            if 'cam_elev_deg' in prm:
+                ce = float(prm['cam_elev_deg'])
+                self.cam_elev.set(ce); self.sl_elev.set(ce)
+                self.lbl_elev.configure(text='%.0f deg' % ce)
+            if 'cam_azim_deg' in prm:
+                ca = float(prm['cam_azim_deg'])
+                self.cam_azim.set(ca); self.sl_azim.set(ca)
+                self.lbl_azim.configure(text='%+.0f deg' % ca)
+            if 'grid' in prm:
+                self.grid_on.set(bool(prm['grid']))
+            if 'grid_gap' in prm:
+                gg = float(prm['grid_gap'])
+                self.grid_gap.set(gg); self.sl_gap.set(gg)
+                self.lbl_gap.configure(text='%.2f' % gg)
+            if 'light_elev_deg' in prm:
+                le = float(prm['light_elev_deg'])
+                self.light_elev.set(le); self.sl_lelev.set(le)
+                self.lbl_lelev.configure(text='%.0f deg' % le)
+            if isinstance(prm.get('light_azim_deg'), dict) and 'LL' in prm['light_azim_deg']:
+                la = float(prm['light_azim_deg']['LL'])
+                self.light_azim.set(la); self.sl_lazim.set(la)
+                self.lbl_lazim.configure(text='%+.0f deg' % la)
+            if 'delta' in ui:
+                self.delta.set(int(ui['delta'])); self.sl_delta.set(int(ui['delta']))
+            if ui.get('bg') in comp_mod.BG_PRESETS:
+                self.bg_choice.set(ui['bg'])
+            if 'export_start' in ui:
+                self.export_start.set(int(ui['export_start']))
+            if 'export_end' in ui:
+                self.export_end.set(int(ui['export_end']))
+            if 'save_composite' in ui:
+                self.save_composite.set(bool(ui['save_composite']))
+            if 'save_gif' in ui:
+                self.save_gif.set(bool(ui['save_gif']))
+            if 'cycles_samples' in ui:
+                self.cycles_samples.set(int(ui['cycles_samples']))
+            if 'cycles_sun' in ui:
+                self.cycles_sun.set(float(ui['cycles_sun']))
+            self._grid_cache = None
+        finally:
+            self._updating = False
+        self._ensure_light(force=True)
+        self._reload_mesh()
+        self.status.configure(text='Loaded preset <- %s' % os.path.basename(p))
+
+    def _set_range_current(self):
+        f = max(1, min(core.N_FRAMES, int(self.frame.get())))
+        self.export_start.set(f)
+        self.export_end.set(f)
+        self.status.configure(text='Export range set to single frame #%d' % f)
+
+    def _set_range_all(self):
+        self.export_start.set(1)
+        self.export_end.set(core.N_FRAMES)
+        self.status.configure(text='Export range reset to full 1-%d sequence' % core.N_FRAMES)
+
+    def _get_export_range(self):
+        try:
+            s = int(self.export_start.get())
+            e = int(self.export_end.get())
+        except (ValueError, tk.TclError):
+            messagebox.showerror('Invalid Range', 'Start and End frames must be integers between 1 and %d.' % core.N_FRAMES)
+            return None
+        s = max(1, min(core.N_FRAMES, s))
+        e = max(1, min(core.N_FRAMES, e))
+        if s > e:
+            messagebox.showerror('Invalid Range', 'Start frame (%d) must be <= End frame (%d).' % (s, e))
+            return None
+        self.export_start.set(s)
+        self.export_end.set(e)
+        return s, e
+
     def export_frames(self):
         if self._busy:
             messagebox.showinfo('Export Busy', 'Another export or verification task is currently running.')
             return
-        d = filedialog.askdirectory(title='Select output directory (writes object/ and shadow/)')
+        rng = self._get_export_range()
+        if rng is None:
+            return
+        f_start, f_end = rng
+        total = f_end - f_start + 1
+        range_lbl = ('frame #%d' % f_start) if f_start == f_end else ('frames %d-%d (%d total)' % (f_start, f_end, total))
+        d = filedialog.askdirectory(title='Select output directory for %s (writes object/ and shadow/)' % range_lbl)
         if not d:
             return
         from . import generate as gen
         prm = self._params()
+        want_comp = bool(self.save_composite.get())
+        want_gif = bool(self.save_gif.get())
+        bg_rgb = self._bg_rgb()
+        cur_delta = int(self.delta.get())
         self._busy = True
-        self.status.configure(text='Exporting 360 frames (0/360)...')
+        self._cancel_event = threading.Event()
+        self.btn_cancel.configure(state='normal')
+        self.pbar['value'] = 0
+        self.status.configure(text='Exporting %s (0/%d)...' % (range_lbl, total))
         self.update_idletasks()
 
         def on_prog(i, n):
-            self.after(0, lambda i=i, n=n: self.status.configure(
-                text='Exporting 360 frames (%d/%d)...' % (i, n)
-            ))
+            pct = 100.0 * i / max(1, n)
+            print('[CastSpin/CPU] %s: %d/%d (%.0f%%)' % (range_lbl, i, n, pct), flush=True)
+            def _upd(i=i, n=n, pct=pct):
+                self.pbar['value'] = pct
+                self.status.configure(text='Exporting %s (%d/%d | %.0f%%)...' % (range_lbl, i, n, pct))
+            self.after(0, _upd)
 
         def work():
             try:
-                meta = gen.generate(self.mesh_raw, d, progress=on_prog, **prm)
-                msg = 'Completed -> %s\nVertices: %d | Triangles: %d' % (
-                    d, meta['mesh']['verts'], meta['mesh']['tris'],
+                meta = gen.generate(
+                    self.mesh_raw, d, progress=on_prog,
+                    frame_start=f_start, frame_end=f_end,
+                    export_composite=want_comp, export_gif=want_gif,
+                    bg=bg_rgb, workers=0, cancel_event=self._cancel_event,
+                    delta_deg=cur_delta, **prm,
                 )
+                if meta.get('cancelled'):
+                    msg = 'Export cancelled by user.'
+                else:
+                    comp_note = ('\nComposite RGB (Delta=%+d deg) -> composite/{LL,RL}/' % cur_delta) if (want_comp or want_gif) else ''
+                    gif_note = ('\nAnimated GIFs -> %s' % ', '.join(meta['gifs'].values())) if meta.get('gifs') else ''
+                    msg = 'Completed (%s) -> %s%s%s\nVertices: %d | Triangles: %d' % (
+                        range_lbl, d, comp_note, gif_note, meta['mesh']['verts'], meta['mesh']['tris'],
+                    )
             except Exception as e:                          # noqa: BLE001
                 msg = 'Export failed: %r' % (e,)
             def done():
                 self._busy = False
+                self._cancel_event = None
+                self.btn_cancel.configure(state='disabled')
+                self.pbar['value'] = 100 if msg.startswith('Completed') else 0
                 self.status.configure(text=msg.split('\n')[0])
-                messagebox.showinfo('Export 360 Frames', msg)
+                messagebox.showinfo('Export Sequence', msg)
             self.after(0, done)
 
         threading.Thread(target=work, daemon=True).start()
@@ -937,43 +1172,83 @@ class App(tk.Tk):
                     '"Export 360 Frames..." for the built-in pure-CPU renderer.' % B.ENV,
                 )
                 return
-        d = filedialog.askdirectory(title='Select Blender Cycles output directory')
+        rng = self._get_export_range()
+        if rng is None:
+            return
+        f_start, f_end = rng
+        total = f_end - f_start + 1
+        range_lbl = ('frame #%d' % f_start) if f_start == f_end else ('frames %d-%d (%d total)' % (f_start, f_end, total))
+
+        d = filedialog.askdirectory(title='Select Blender Cycles output directory (%s)' % range_lbl)
         if not d:
             return
         mesh, cam = self.mesh3d, self.mesh_cam
         lights = self._lights_for_export()
         prm = self._params()
         att = prm['attached']
+        want_comp = bool(self.save_composite.get())
+        want_gif = bool(self.save_gif.get())
+        bg_rgb = self._bg_rgb()
+        cur_delta = int(self.delta.get())
+        try:
+            n_samples = max(4, min(1024, int(self.cycles_samples.get())))
+            sun_ang = max(0.1, min(60.0, float(self.cycles_sun.get())))
+        except (ValueError, tk.TclError):
+            n_samples, sun_ang = 48, 14.0
         self._busy = True
-        self.status.configure(text='Rendering in Blender Cycles (%s)...' % os.path.basename(exe))
+        self._cancel_event = threading.Event()
+        self.btn_cancel.configure(state='normal')
+        self.pbar['value'] = 0
+        self.txt.delete('1.0', 'end')
+        self.txt.insert('end', '=== Blender Cycles Render (%s | %d samples | sun %.1f deg) ===\nOutput: %s\n'
+                        % (range_lbl, n_samples, sun_ang, d))
+        self.status.configure(text='Launching Blender Cycles (%s)...' % range_lbl)
+        self.update_idletasks()
 
-        def on_prog(i, n):
-            if i:
-                self.after(0, lambda i=i, n=n: self.status.configure(
-                    text='Blender Cycles rendering (%d/%d)...' % (i, n)
-                ))
+        def on_status(pct, text):
+            def _upd(pct=pct, text=text):
+                self.pbar['value'] = max(0.0, min(100.0, pct))
+                self.status.configure(text='Blender: ' + text)
+                self.txt.insert('end', text + '\n')
+                self.txt.see('end')
+            self.after(0, _upd)
 
         def work():
             r = B.render(
                 mesh, d, cam, lights,
                 frames=core.N_FRAMES,
+                frame_start=f_start,
+                frame_end=f_end,
+                export_composite=want_comp,
+                export_gif=want_gif,
+                bg=bg_rgb,
+                delta_deg=cur_delta,
                 res=prm['res'],
                 init_offset=prm['init_offset'],
                 attached=att,
-                sun_angle_deg=14.0,
-                samples=48,
+                sun_angle_deg=sun_ang,
+                samples=n_samples,
                 blender=exe,
-                progress=on_prog,
+                on_status=on_status,
+                cancel_event=self._cancel_event,
+                echo=True,
             )
-            msg = (
-                'Completed -> %s\n(%d frames x object + dual-illuminant Cycles shadows)'
-                % (d, core.N_FRAMES)
-                if r['ok']
-                else 'Failed: %s\n\n%s' % (r['msg'], r['log_tail'][-1200:])
-            )
+            if r.get('cancelled'):
+                msg = 'Blender Cycles render cancelled by user.'
+            elif r['ok']:
+                comp_note = ('\nComposite RGB (Delta=%+d deg) -> composite/{LL,RL}/' % cur_delta) if (want_comp or want_gif) else ''
+                gif_note = ('\nAnimated GIFs -> preview_LL.gif, preview_RL.gif') if (want_gif and total >= 2) else ''
+                msg = 'Completed -> %s\n(%s x object + dual-illuminant Cycles shadows)%s%s' % (
+                    d, range_lbl, comp_note, gif_note
+                )
+            else:
+                msg = 'Failed: %s\n\n%s' % (r['msg'], r['log_tail'][-1200:])
             def done():
                 self._busy = False
-                self.status.configure(text=r['msg'])
+                self._cancel_event = None
+                self.btn_cancel.configure(state='disabled')
+                self.pbar['value'] = 100 if r['ok'] else 0
+                self.status.configure(text='Blender: ' + r['msg'])
                 messagebox.showinfo('Blender Cycles', msg)
             self.after(0, done)
 
