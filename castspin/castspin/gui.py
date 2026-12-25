@@ -88,8 +88,10 @@ class App(tk.Tk):
         """stim_root is accepted for backward compatibility; GUI starts live in 3D mode."""
         super().__init__()
         self.title('CastSpin — 3D Dynamic Object-Shadow Stimulus Toolbox')
-        self.geometry('1240x850')
-        self.minsize(1080, 720)
+        self.geometry('1280x880')
+        self.minsize(1160, 760)
+        style = ttk.Style(self)
+        style.configure('TButton', padding=(9, 3))
 
         self.frame = tk.IntVar(value=1)
         self.delta = tk.IntVar(value=0)
@@ -165,7 +167,7 @@ class App(tk.Tk):
         top.pack(side='top', fill='x')
 
         ttk.Label(top, text='View').pack(side='left')
-        cb = ttk.Combobox(top, textvariable=self.mode, width=14, state='readonly',
+        cb = ttk.Combobox(top, textvariable=self.mode, width=17, state='readonly',
                           values=[MODE_COMPOSITE, MODE_MASK])
         cb.pack(side='left', padx=(4, 10))
         cb.bind('<<ComboboxSelected>>', lambda e: self.render())
@@ -175,14 +177,14 @@ class App(tk.Tk):
         ttk.Checkbutton(top, text='Shadow', variable=self.show_shd,
                         command=self.render).pack(side='left', padx=(4, 10))
 
-        ttk.Button(top, text='Load 3D Mesh...', command=self.load_model).pack(side='left')
+        ttk.Button(top, text='Load 3D Mesh', command=self.load_model).pack(side='left')
         ttk.Label(top, text='Built-in:').pack(side='left', padx=(10, 2))
         for txt, val in (('Long Rod', True), ('Short Rod', False)):
             ttk.Radiobutton(top, text=txt, value=val, variable=self.builtin_long,
                             command=self._on_builtin).pack(side='left', padx=(2, 4))
         ttk.Button(top, text='Export Frame', command=self.export).pack(side='left', padx=(8, 0))
-        ttk.Button(top, text='Export Sequence...', command=self.export_frames).pack(side='left', padx=6)
-        ttk.Button(top, text='Blender Cycles...', command=self.export_blender).pack(side='left')
+        ttk.Button(top, text='Export Sequence', command=self.export_frames).pack(side='left', padx=6)
+        ttk.Button(top, text='Blender Cycles', command=self.export_blender).pack(side='left')
 
         self.btn_play = ttk.Button(top, text='Play Rotation', command=self.toggle_play)
         self.btn_play.pack(side='right')
@@ -197,7 +199,7 @@ class App(tk.Tk):
         self.status.pack(side='left', fill='x', expand=True)
         self.pbar = ttk.Progressbar(status_bar, length=180, mode='determinate', maximum=100)
         self.pbar.pack(side='right', padx=(4, 8), pady=2)
-        self.btn_cancel = ttk.Button(status_bar, text='Cancel', width=8,
+        self.btn_cancel = ttk.Button(status_bar, text='Cancel',
                                      command=self.cancel_task, state='disabled')
         self.btn_cancel.pack(side='right', padx=(4, 2), pady=1)
 
@@ -205,19 +207,19 @@ class App(tk.Tk):
         strip = ttk.Frame(self, padding=(10, 2, 0, 2))
         strip.pack(side='bottom', fill='x')
         ttk.Label(strip, text='Cycles Samples:').pack(side='left')
-        self.sp_samples = ttk.Spinbox(strip, from_=4, to=512, increment=8, width=5,
+        self.sp_samples = ttk.Spinbox(strip, from_=4, to=512, increment=8, width=6,
                                       textvariable=self.cycles_samples)
         self.sp_samples.pack(side='left', padx=(4, 10))
         ttk.Label(strip, text='Sun Angle (deg):').pack(side='left')
-        self.sp_sun = ttk.Spinbox(strip, from_=0.1, to=45.0, increment=0.5, width=5,
+        self.sp_sun = ttk.Spinbox(strip, from_=0.1, to=45.0, increment=0.5, width=6,
                                   textvariable=self.cycles_sun)
         self.sp_sun.pack(side='left', padx=(4, 12))
-        ttk.Button(strip, text='Save Preset...', width=12,
-                   command=self.save_preset).pack(side='left', padx=(4, 3))
-        ttk.Button(strip, text='Load Preset...', width=12,
+        ttk.Button(strip, text='Save Preset',
+                   command=self.save_preset).pack(side='left', padx=(4, 4))
+        ttk.Button(strip, text='Load Preset',
                    command=self.load_preset).pack(side='left', padx=(0, 8))
 
-        ttk.Button(strip, text='Blender Path...', width=14,
+        ttk.Button(strip, text='Blender Path',
                    command=self.choose_blender).pack(side='right', padx=(0, 8), pady=1)
         self.lbl_bpy = ttk.Label(strip, text='', anchor='e', foreground='#666')
         self.lbl_bpy.pack(side='right', padx=(0, 6))
@@ -227,19 +229,19 @@ class App(tk.Tk):
         export_bar = ttk.Frame(self, padding=(10, 2, 10, 2))
         export_bar.pack(side='bottom', fill='x')
         ttk.Label(export_bar, text='Export Range:').pack(side='left')
-        self.sp_start = ttk.Spinbox(export_bar, from_=1, to=core.N_FRAMES, width=5,
+        self.sp_start = ttk.Spinbox(export_bar, from_=1, to=core.N_FRAMES, width=6,
                                     textvariable=self.export_start)
         self.sp_start.pack(side='left', padx=(4, 2))
         ttk.Label(export_bar, text='to').pack(side='left')
-        self.sp_end = ttk.Spinbox(export_bar, from_=1, to=core.N_FRAMES, width=5,
+        self.sp_end = ttk.Spinbox(export_bar, from_=1, to=core.N_FRAMES, width=6,
                                   textvariable=self.export_end)
         self.sp_end.pack(side='left', padx=(2, 6))
-        ttk.Button(export_bar, text='Current', width=8,
-                   command=self._set_range_current).pack(side='left', padx=(0, 3))
-        ttk.Button(export_bar, text='All (1-360)', width=10,
+        ttk.Button(export_bar, text='Current',
+                   command=self._set_range_current).pack(side='left', padx=(0, 4))
+        ttk.Button(export_bar, text='All (1-360)',
                    command=self._set_range_all).pack(side='left')
         ttk.Label(export_bar, text='BG:').pack(side='left', padx=(12, 3))
-        self.cb_bg = ttk.Combobox(export_bar, textvariable=self.bg_choice, width=15,
+        self.cb_bg = ttk.Combobox(export_bar, textvariable=self.bg_choice, width=18,
                                   state='readonly', values=list(comp_mod.BG_PRESETS.keys()))
         self.cb_bg.pack(side='left')
         self.cb_bg.bind('<<ComboboxSelected>>', lambda e: self._on_bg_change())
@@ -291,7 +293,7 @@ class App(tk.Tk):
         ttk.Label(row4, text='Light').pack(side='left')
         self.light_preset = tk.StringVar(value=LIGHT_DEFAULT)
         self.cb_light = ttk.Combobox(
-            row4, textvariable=self.light_preset, width=19, state='readonly',
+            row4, textvariable=self.light_preset, width=22, state='readonly',
             values=list(LIGHT_PRESETS.keys()) + [LIGHT_CUSTOM],
         )
         self.cb_light.pack(side='left', padx=(4, 2))
@@ -301,23 +303,23 @@ class App(tk.Tk):
                                   length=110, command=self._on_light)
         self.sl_lelev.set(self.light_elev.get())
         self.sl_lelev.pack(side='left', padx=(4, 2))
-        self.lbl_lelev = ttk.Label(row4, text='%.0f deg' % self.light_elev.get(), width=7)
+        self.lbl_lelev = ttk.Label(row4, text='%.0f deg' % self.light_elev.get(), width=8)
         self.lbl_lelev.pack(side='left')
         ttk.Label(row4, text='Azim').pack(side='left', padx=(8, 0))
         self.sl_lazim = ttk.Scale(row4, from_=-180, to=180, orient='horizontal',
                                   length=140, command=self._on_light)
         self.sl_lazim.set(self.light_azim.get())
         self.sl_lazim.pack(side='left', padx=(4, 2))
-        self.lbl_lazim = ttk.Label(row4, text='%+.0f deg' % self.light_azim.get(), width=8)
+        self.lbl_lazim = ttk.Label(row4, text='%+.0f deg' % self.light_azim.get(), width=9)
         self.lbl_lazim.pack(side='left')
-        self.btn_lreset = ttk.Button(row4, text='Reset', width=6, command=self._reset_light)
+        self.btn_lreset = ttk.Button(row4, text='Reset', command=self._reset_light)
         self.btn_lreset.pack(side='left', padx=(8, 8))
 
         # Row 3: Camera and ground grid
         row3 = ttk.Frame(self, padding=(10, 0, 10, 5))
         row3.pack(side='bottom', fill='x')
         ttk.Label(row3, text='Camera').pack(side='left')
-        cb3 = ttk.Combobox(row3, textvariable=self.preset, width=19, state='readonly',
+        cb3 = ttk.Combobox(row3, textvariable=self.preset, width=22, state='readonly',
                            values=list(CAM_PRESETS.keys()))
         cb3.pack(side='left', padx=(4, 2))
         cb3.bind('<<ComboboxSelected>>', lambda e: self._on_preset())
@@ -326,14 +328,14 @@ class App(tk.Tk):
                                  length=115, command=self._on_cam)
         self.sl_elev.set(self.cam_elev.get())
         self.sl_elev.pack(side='left', padx=(4, 2))
-        self.lbl_elev = ttk.Label(row3, text='%.0f deg' % self.cam_elev.get(), width=7)
+        self.lbl_elev = ttk.Label(row3, text='%.0f deg' % self.cam_elev.get(), width=8)
         self.lbl_elev.pack(side='left')
         ttk.Label(row3, text='Azim').pack(side='left', padx=(8, 0))
         self.sl_azim = ttk.Scale(row3, from_=-80, to=80, orient='horizontal',
                                  length=105, command=self._on_cam)
         self.sl_azim.set(self.cam_azim.get())
         self.sl_azim.pack(side='left', padx=(4, 2))
-        self.lbl_azim = ttk.Label(row3, text='%+.0f deg' % self.cam_azim.get(), width=7)
+        self.lbl_azim = ttk.Label(row3, text='%+.0f deg' % self.cam_azim.get(), width=9)
         self.lbl_azim.pack(side='left')
         ttk.Checkbutton(row3, text='Ground Grid', variable=self.grid_on,
                         command=self.render).pack(side='left', padx=(12, 4))
@@ -342,20 +344,20 @@ class App(tk.Tk):
                                 length=90, command=self._on_gap)
         self.sl_gap.set(self.grid_gap.get())
         self.sl_gap.pack(side='left', padx=(4, 2))
-        self.lbl_gap = ttk.Label(row3, text='%.2f' % self.grid_gap.get(), width=5)
+        self.lbl_gap = ttk.Label(row3, text='%.2f' % self.grid_gap.get(), width=6)
         self.lbl_gap.pack(side='left')
 
         # Row 2: Up-axis, Pivot, Placement, Attached Shading
         row2 = ttk.Frame(self, padding=(10, 0, 10, 5))
         row2.pack(side='bottom', fill='x')
         ttk.Label(row2, text='Up Axis').pack(side='left')
-        self.cb_up = ttk.Combobox(row2, textvariable=self.up_axis, width=6, state='readonly',
+        self.cb_up = ttk.Combobox(row2, textvariable=self.up_axis, width=8, state='readonly',
                                   values=list(UP_AXIS_MAP.keys()))
         self.cb_up.pack(side='left', padx=(4, 8))
         self.cb_up.bind('<<ComboboxSelected>>', lambda e: self._reload_mesh())
 
         ttk.Label(row2, text='Pivot').pack(side='left')
-        cb2 = ttk.Combobox(row2, textvariable=self.pivot, width=16, state='readonly',
+        cb2 = ttk.Combobox(row2, textvariable=self.pivot, width=19, state='readonly',
                            values=list(PIVOT_MAP.keys()))
         cb2.pack(side='left', padx=(4, 8))
         cb2.bind('<<ComboboxSelected>>', lambda e: self._reload_mesh())
@@ -375,12 +377,12 @@ class App(tk.Tk):
                                length=80, command=self._on_pos)
         self.sl_oy.set(0)
         self.sl_oy.pack(side='left', padx=(3, 2))
-        ttk.Button(row2, text='Reset', width=6, command=self._reset_pos).pack(side='left', padx=(6, 8))
+        ttk.Button(row2, text='Reset', command=self._reset_pos).pack(side='left', padx=(6, 8))
 
         ttk.Checkbutton(row2, text='Follow Cam', variable=self.follow,
                         command=self._reload_mesh).pack(side='left', padx=(2, 8))
         ttk.Label(row2, text='Shading').pack(side='left')
-        cb_att = ttk.Combobox(row2, textvariable=self.attached, width=21, state='readonly',
+        cb_att = ttk.Combobox(row2, textvariable=self.attached, width=24, state='readonly',
                               values=list(ATTACHED_MAP.keys()))
         cb_att.pack(side='left', padx=(4, 0))
         cb_att.bind('<<ComboboxSelected>>', lambda e: self.render())
@@ -390,19 +392,19 @@ class App(tk.Tk):
                                   length=300, command=self._on_frame)
         self.sl_frame.set(1)
         self.sl_frame.pack(side='left', padx=(4, 4))
-        self.lbl_frame = ttk.Label(bottom, text='1', width=4)
+        self.lbl_frame = ttk.Label(bottom, text='1', width=5)
         self.lbl_frame.pack(side='left')
 
         ttk.Label(bottom, text='Delta').pack(side='left', padx=(14, 0))
         self.sl_delta = ttk.Scale(bottom, from_=-180, to=180, orient='horizontal',
-                                  length=230, command=self._on_delta)
+                                  length=220, command=self._on_delta)
         self.sl_delta.set(0)
         self.sl_delta.pack(side='left', padx=(4, 4))
-        self.lbl_delta = ttk.Label(bottom, text='0 deg', width=8)
+        self.lbl_delta = ttk.Label(bottom, text='0 deg', width=9)
         self.lbl_delta.pack(side='left')
         for d in (-20, -10, 0, 10, 20):
-            ttk.Button(bottom, text='%+d' % d, width=4,
-                       command=lambda d=d: self.set_delta(d)).pack(side='left', padx=1)
+            ttk.Button(bottom, text='%+d' % d, width=5,
+                       command=lambda d=d: self.set_delta(d)).pack(side='left', padx=2)
 
     # ------------------------------------------------------------------ Interactions
     def _on_frame(self, _=None):
