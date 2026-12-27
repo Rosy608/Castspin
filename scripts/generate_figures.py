@@ -737,35 +737,34 @@ def make_fig8():
     fig = plt.figure(figsize=(15.0, 5.1))
     gs = fig.add_gridspec(1, 3, width_ratios=[1.08, 1.25, 0.87], wspace=0.58)
 
-    # Panel A: w_diff across cohorts and pooled N=30
+    # Panel A: w_diff across cohorts (Cohort 1 vs merged Cohort 2) and pooled N=30
     ax1 = fig.add_subplot(gs[0, 0])
-    order = ['COH1', 'COH2', 'COH3', 'COH4', 'Pooled']
-    cols = ['#4c72b0', '#55a868', '#c44e52', '#8172b2', '#1a202c']
-    for i, k in enumerate(order):
+    groups = [
+        ('Cohort 1', W[W['cohort'] == 'COH1']['w_diff'].values, '#4c72b0'),
+        ('Cohort 2', W[W['cohort'].isin(['COH2', 'COH3', 'COH4'])]['w_diff'].values, '#55a868'),
+        ('Pooled', W['w_diff'].values, '#1a202c'),
+    ]
+    for i, (k, v, col) in enumerate(groups):
+        m = v.mean()
+        lo, hi = sps.t.interval(0.95, len(v) - 1, loc=m, scale=sps.sem(v))
         if k == 'Pooled':
-            v = W['w_diff'].values
-            m = v.mean()
-            lo, hi = sps.t.interval(0.95, len(v) - 1, loc=m, scale=sps.sem(v))
-            ax1.errorbar(m, i, xerr=[[m - lo], [hi - m]], fmt='D', color=cols[i],
+            ax1.errorbar(m, i, xerr=[[m - lo], [hi - m]], fmt='D', color=col,
                          ms=8, capsize=4.5, lw=2.0)
             ax1.text(hi + 0.02, i, f'{m:+.3f}\n' + r'$\mathrm{BF}_{10}$=' + f'{bf_pooled:.1f}',
                      va='center', ha='left', fontsize=8.2, fontweight='bold', color='#1a202c')
         else:
-            v = W[W['cohort'] == k]['w_diff'].values
-            jit = np.linspace(-0.14, 0.14, len(v)) if len(v) > 1 else np.array([0.0])
-            ax1.scatter(v, np.full(len(v), i) + jit, s=28, color=cols[i], alpha=0.85,
+            jit = np.linspace(-0.14, 0.14, len(v))
+            ax1.scatter(v, np.full(len(v), i) + jit, s=30, color=col, alpha=0.85,
                         edgecolor='white', lw=0.5)
-            m = v.mean()
-            ax1.plot([m], [i + 0.28], marker='|', ms=11, color=cols[i], lw=2)
-            if len(v) >= 4:
-                lo, hi = sps.t.interval(0.95, len(v) - 1, loc=m, scale=sps.sem(v))
-                ax1.errorbar(m, i + 0.28, xerr=[[m - lo], [hi - m]], fmt='none',
-                             color=cols[i], capsize=3, lw=1.4)
+            ax1.errorbar(m, i + 0.25, xerr=[[m - lo], [hi - m]], fmt='o', ms=5.0,
+                         color=col, capsize=3.5, lw=1.6)
+            ax1.text(hi + 0.015, i + 0.25, f'{m:+.3f}', va='center', ha='left',
+                     fontsize=8.0, color=col, fontweight='bold')
     ax1.axvline(0, color='#718096', ls=':', lw=1.0)
     ax1.set_xlim(-0.24, 0.54)
-    ax1.set_yticks(range(len(order)))
-    ax1.set_yticklabels([f'{k} (n={len(W) if k=="Pooled" else len(W[W["cohort"]==k])})' for k in order],
-                        fontsize=8.8)
+    ax1.set_ylim(-0.45, 2.55)
+    ax1.set_yticks(range(len(groups)))
+    ax1.set_yticklabels([f'{k} (n={len(v)})' for k, v, _ in groups], fontsize=8.8)
     ax1.set_xlabel(r'Shadow Weight Difference $w_{\mathrm{diff}}$ (Short $-$ Long)')
     ax1.set_title(r'A. Cue Reweighting ($w_{\mathrm{diff}}$)', fontweight='bold', pad=8)
 

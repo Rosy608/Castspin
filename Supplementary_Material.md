@@ -1,6 +1,6 @@
 # Supplementary Material S1: Exploratory 2AFC Pilot Study (*N* = 7)
 
-Before adopting continuous orientation adjustment in Experiments 1 and 2, we ran an exploratory laboratory pilot (collected 2026-06-09 to 2026-06-11) testing whether dynamic rotation alters observers' reliance on cast-shadow stem versus cap geometry when discriminating illuminant direction (left vs. right) under consistent versus inconsistent shadows (Casati, 2008). Because five of seven observers performed near ceiling while two performed poorly, and a timing-buffer issue affected response times in one condition, we stopped recruitment at *N* = 7 and transitioned to continuous orientation-adjustment tasks. The method and reanalysis are archived here for completeness.
+Before adopting continuous orientation adjustment in Experiments 1 and 2, we ran an exploratory laboratory pilot (collected 2026-06-09 to 2026-06-11) testing whether dynamic rotation alters observers' reliance on cast-shadow stem versus cap geometry when discriminating illuminant direction (left vs. right) under consistent versus inconsistent shadows (Casati, 2008; Mamassian, 2004). Because five of seven observers performed near ceiling while two performed poorly, and a timing-buffer issue affected response times in one condition, we stopped recruitment at *N* = 7 and transitioned to continuous orientation-adjustment tasks. The method and reanalysis are archived here for completeness.
 
 ## Method
 
@@ -23,5 +23,7 @@ Under the original $\text{RT} \ge 100\text{ ms}$ filter (5,966 trials), overall 
 ## References
 
 Casati, R. (2008). The copycat solution to the shadow correspondence problem. *Perception*, *37*(4), 495–503. https://doi.org/10.1068/p5588
+
+Mamassian, P. (2004). Impossible shadows and the shadow correspondence problem. *Perception*, *33*(11), 1279–1290. https://doi.org/10.1068/p5280
 
 Morey, R. D. (2008). Confidence intervals from normalized data: A correction to Cousineau (2005). *Tutorials in Quantitative Methods for Psychology*, *4*(2), 61–64. https://doi.org/10.20982/tqmp.04.2.p061
