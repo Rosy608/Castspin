@@ -155,7 +155,7 @@ def object_layer(mesh: Mesh, cam: Camera, attached='none', light=None,
         u = u / np.linalg.norm(u)
         if attached == 'fake':
             u = np.array([-u[0], u[1], u[2]])
-        lam = np.abs(nrm @ u)
+        lam = np.maximum(0.0, nrm @ u)
         shade = ambient + (1.0 - ambient) * lam
         order = np.argsort(-z[tris].mean(1))
         lum = _fill_triangles(uv[tris][order], cam.res, ss, values=shade[order])

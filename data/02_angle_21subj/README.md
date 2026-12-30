@@ -1,6 +1,6 @@
-# Experiment 1 (`02_angle_21subj`, N = 21 primary / N = 22 sensitivity)
+# Pilot Study (`02_angle_21subj`, N = 21 primary / N = 22 sensitivity)
 
-Continuous orientation-adjustment experiment crossing 5 shadow-object angular offsets (0-60 deg) with 4 rotation speeds (`speedStep` 0-3).
+Continuous orientation-adjustment pilot study crossing 5 shadow-object angular offsets (0-60 deg) with 4 rotation speeds (`speedStep` 0-3); full breakdown in Supplementary Material Section S2 (Table S1).
 
 - `data/` — Anonymized participant `.mat` files (`00`–`21`; `00` is the 2026-09-10 pre-study test session retained for N = 22 sensitivity checks) and extracted trial table (`exp1_long_1011.csv`).
 - `program/` — MATLAB (R2021b) / Psychtoolbox-3 experiment scripts (`Exp1_Demo.m`, `Exp1_Practice.m`).

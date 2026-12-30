@@ -170,6 +170,10 @@ def set_visibility(mode):
     if mode == 'shadow':
         obj.hide_render = False
         obj.visible_camera = False
+        obj.visible_diffuse = False
+        obj.visible_glossy = False
+        obj.visible_shadow = True
+        bsdf.inputs['Emission Strength'].default_value = 0.0
         gb.inputs['Base Color'].default_value = (1, 1, 1, 1)
         world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.0
         scene.render.film_transparent = False
@@ -177,6 +181,10 @@ def set_visibility(mode):
     else:
         obj.hide_render = False
         obj.visible_camera = True
+        obj.visible_diffuse = True
+        obj.visible_glossy = True
+        obj.visible_shadow = True
+        bsdf.inputs['Emission Strength'].default_value = 1.0 if P.get('attached', 'none') == 'none' else 0.0
         gb.inputs['Base Color'].default_value = (GRAY, GRAY, GRAY, 1)
         wb.inputs['Strength'].default_value = 0.22
         scene.render.film_transparent = True

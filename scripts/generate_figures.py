@@ -174,7 +174,7 @@ def make_fig1():
         '• Gaussian penumbra approx.\n'
         '• Interactive decimation:\n'
         '  ~60 fps (8,912-face mesh)\n'
-        '• 360 frames × 3 layers ≈ 17 s',
+        '• 360×3 export: 2.7–5.3 s (mc)',
         fc='#f0fff4', ec='#276749', title_fc='#276749')
 
     box(6.20, 0.55, 2.65, 1.95, '3b. Blender Cycles (Optional)',
@@ -344,7 +344,7 @@ def make_fig3():
 
     ax_top = fig.add_subplot(gs[0, :])
     ax_top.imshow(im_mesh_row)
-    ax_top.set_title('A. Imported Arbitrary 3D Mesh (Greeble, 8,912 Faces, .3ds): Sampled 360° Rotation Frames',
+    ax_top.set_title('A. Imported Arbitrary 3D Mesh (Greeble, .3ds): Sampled 360° Rotation Frames',
                      fontsize=10.5, fontweight='bold', loc='left', pad=6)
     ax_top.set_xticks([(k + 0.5) * mw / 6.0 for k in range(6)])
     ax_top.set_xticklabels(['0°', '60°', '120°', '180°', '240°', '300°'], fontsize=8.8)
@@ -394,11 +394,78 @@ def make_fig3():
 # FIG 4: Technical Validation (IoU Fidelity, Pivot Wobble, Performance)
 # ============================================================================
 def make_fig4():
-    fig, axes = plt.subplots(1, 3, figsize=(13.2, 4.1))
-    plt.subplots_adjust(wspace=0.34)
+    fig, axes = plt.subplots(2, 2, figsize=(13.4, 8.3))
+    plt.subplots_adjust(wspace=0.30, hspace=0.40)
 
-    # Panel A: Frame-by-frame contour IoU vs Original Blender Stimuli (72 sampled frames)
-    ax = axes[0]
+    # Panel A: Pure-CPU Projector vs. Blender Cycles Ray-Tracing Fidelity (6 meshes, 12 yaw angles)
+    ax = axes[0, 0]
+    m_lbls = ['rod_long\n(600f)', 'rod_short\n(600f)', 'demo_chair\n(96f)',
+              'poly_F1_01\n(88f)', 'f1-11\n(2,217f)', 'm1_110\n(8,912f)']
+    obj_iou = [0.9758, 0.9699, 0.9909, 0.9947, 0.9945, 0.9938]
+    shd_iou = [0.8389, 0.8137, 0.9235, 0.9608, 0.9598, 0.9555]
+    x = np.arange(len(m_lbls))
+    w = 0.36
+    ax.bar(x - w / 2, obj_iou, width=w, color='#2b6cb0', edgecolor='#222222', lw=0.7, label='Object Silhouette IoU')
+    ax.bar(x + w / 2, shd_iou, width=w, color='#319795', edgecolor='#222222', lw=0.7, label='Cast Shadow IoU (LL/RL Mean)')
+    ax.axhline(0.95, color='#a0aec0', linestyle=':', linewidth=0.9, zorder=1)
+    for xi, vo, vs in zip(x, obj_iou, shd_iou):
+        ax.text(xi - w / 2 - 0.02, vo + 0.012, f'{vo:.3f}', ha='center', va='bottom',
+                fontsize=6.9, fontweight='bold', color='#1a365d')
+        dy = 0.008 if abs(vs - 0.9235) > 0.01 else 0.006
+        ax.text(xi + w / 2 + 0.04, vs + dy, f'{vs:.3f}', ha='center', va='bottom',
+                fontsize=6.9, color='#234e52',
+                bbox=dict(boxstyle='square,pad=0.06', fc='white', ec='none', alpha=0.82))
+    ax.set_ylim(0.65, 1.15)
+    ax.set_xticks(x)
+    ax.set_xticklabels(m_lbls, fontsize=8.0)
+    ax.set_ylabel('Contour IoU (CPU vs. Cycles)')
+    ax.set_title('A. Pure-CPU vs. Blender Cycles Fidelity (6 Meshes)', fontweight='bold', pad=8)
+    ax.legend(frameon=False, loc='upper center', ncol=2, fontsize=8.0)
+
+    # Panel B: Pivot optimization (orbit_wobble in pixels) across 4 external meshes (Sec. 3.2)
+    ax = axes[0, 1]
+    m_names = ['demo_chair\n(96f, .obj)', 'poly_F1_01\n(88f, .obj)',
+               'f1-11\n(2,217f, .3ds)', 'm1_110\n(8,912f, .3ds)']
+    bb_vals = [5.820, 9.922, 14.502, 15.088]
+    mn_vals = [21.984, 5.481, 7.011, 26.593]
+    vl_vals = [3.037, 4.014, 2.978, 1.955]
+    x = np.arange(len(m_names))
+    w = 0.26
+    ax.bar(x - w, bb_vals, width=w, color='#a0aec0', edgecolor='#222222', lw=0.7, label='Bounding-Box Center')
+    ax.bar(x, mn_vals, width=w, color='#dd8452', edgecolor='#222222', lw=0.7, label='Vertex Mean')
+    ax.bar(x + w, vl_vals, width=w, color='#2b6cb0', edgecolor='#222222', lw=0.7, label='Volume Centroid (Default)')
+    for xi, vv, vb in zip(x, vl_vals, bb_vals):
+        red = (vv - vb) / vb * 100.0
+        ax.text(xi + w + 0.03, vv + 0.6, f'{vv:.2f}\n({red:.1f}%)', ha='center', va='bottom',
+                fontsize=6.9, fontweight='bold', color='#1a365d')
+    ax.set_ylim(0, 30.5)
+    ax.set_xticks(x)
+    ax.set_xticklabels(m_names, fontsize=8.1)
+    ax.set_ylabel('Centroid Orbit Wobble Radius (px)')
+    ax.set_title('B. Pivot Wobble Reduction Across 4 External Meshes', fontweight='bold', pad=8)
+    ax.legend(frameon=False, loc='upper left', fontsize=8.0)
+
+    # Panel C: Pure-CPU Per-Frame Latency & Multicore Export (Sec. 3.2)
+    ax = axes[1, 0]
+    tasks = ['Ground Grid\n(540 px)', 'Rod Object\n(600 tris)', 'Rod Shadow\n(600 tris)',
+             'Greeble Preview\n(Decimated)', 'Greeble Full\n(8,912 tris)']
+    ms = [1.7, 9.9, 12.0, 17.0, 57.0]
+    cols_c = ['#718096', '#2b6cb0', '#319795', '#38a169', '#d69e2e']
+    y = np.arange(len(tasks))[::-1]
+    ax.axvline(16.7, color='#c53030', linestyle=':', linewidth=1.1, zorder=1, label='60 fps budget (16.7 ms)')
+    ax.barh(y, ms, color=cols_c, height=0.58, edgecolor='#222222', lw=0.7, zorder=2)
+    for yi, v in zip(y, ms):
+        ax.text(v + 1.2, yi, f'{v:.1f} ms', va='center', ha='left', fontsize=8.3, fontweight='bold', zorder=3,
+                bbox=dict(boxstyle='square,pad=0.12', fc='white', ec='none', alpha=0.90))
+    ax.set_xlim(0, 72)
+    ax.set_yticks(y)
+    ax.set_yticklabels(tasks, fontsize=8.4)
+    ax.set_xlabel('CPU Render Time per Frame (ms)')
+    ax.set_title('C. Pure-CPU Per-Frame Latency (Multicore 360×3: 2.7–5.3 s)', fontweight='bold', pad=8)
+    ax.legend(frameon=False, loc='upper right', fontsize=8.1)
+
+    # Panel D: Frame-by-frame contour IoU vs. Archival Validation Blender Bank (72 frames, Sec. 3.4)
+    ax = axes[1, 1]
     cats = ['Long\nObject', 'Short\nObject', 'Long Shd\n(LL)',
             'Long Shd\n(RL)', 'Short Self*\nvs. Shared']
     means = [0.8668, 0.8741, 0.8298, 0.8307, 0.3974]
@@ -406,57 +473,20 @@ def make_fig4():
     maxs = [0.9189, 0.9336, 0.8577, 0.8640, 0.6017]
     cols = ['#2b6cb0', '#2b6cb0', '#319795', '#319795', '#a0aec0']
     x = np.arange(len(cats))
-    ax.bar(x, means, color=cols, width=0.58, edgecolor='#222222', linewidth=0.7)
+    ax.bar(x, means, color=cols, width=0.56, edgecolor='#222222', linewidth=0.7)
     yerr_lo = [m - lo for m, lo in zip(means, mins)]
     yerr_hi = [hi - m for m, hi in zip(means, maxs)]
     ax.errorbar(x, means, yerr=[yerr_lo, yerr_hi], fmt='none', ecolor='#222222',
                 elinewidth=1.2, capsize=3.5)
     for xi, m, hi in zip(x, means, maxs):
-        ax.text(xi, hi + 0.025, f'{m:.3f}', ha='center', va='bottom', fontsize=8.4, fontweight='bold')
+        ax.text(xi, hi + 0.025, f'{m:.3f}', ha='center', va='bottom', fontsize=8.2, fontweight='bold')
     ax.axhline(0.80, color='#718096', linestyle='--', linewidth=0.9)
     ax.text(4.38, 0.815, 'IoU = 0.80', ha='right', va='bottom', fontsize=7.8, color='#4a5568')
-    ax.set_ylim(0, 1.07)
+    ax.set_ylim(0, 1.08)
     ax.set_xticks(x)
-    ax.set_xticklabels(cats, fontsize=8.3)
-    ax.set_ylabel('Contour IoU (Mean & Min–Max Range)')
-    ax.set_title('A. Fidelity to Original Stimuli (72 Frames)', fontweight='bold', pad=8)
-
-    # Panel B: Pivot optimization (orbit_wobble in pixels)
-    ax = axes[1]
-    modes = ['Bounding Box\nCenter', 'Vertex\nMean', 'Volume\nCentroid']
-    poly = [9.90, 5.46, 3.98]
-    greeble = [14.49, 7.00, 2.99]
-    x = np.arange(len(modes))
-    w = 0.34
-    ax.bar(x - w / 2, poly, width=w, color='#4c72b0', edgecolor='#222222', lw=0.7, label='poly_F1_01 (.obj)')
-    ax.bar(x + w / 2, greeble, width=w, color='#dd8452', edgecolor='#222222', lw=0.7, label='Greeble f1-11 (.3ds)')
-    for xi, v1, v2 in zip(x, poly, greeble):
-        ax.text(xi - w / 2, v1 + 0.35, f'{v1:.2f}', ha='center', va='bottom', fontsize=8.2)
-        ax.text(xi + w / 2, v2 + 0.35, f'{v2:.2f}', ha='center', va='bottom', fontsize=8.2)
-    ax.set_ylim(0, 17.5)
-    ax.set_xticks(x)
-    ax.set_xticklabels(modes, fontsize=8.8)
-    ax.set_ylabel('Orbit Wobble Radius (px)')
-    ax.set_title('B. Pivot Centroid Wobble Reduction', fontweight='bold', pad=8)
-    ax.legend(frameon=False, loc='upper right', fontsize=8.5)
-
-    # Panel C: CPU Rendering Speed Benchmarks
-    ax = axes[2]
-    tasks = ['Ground Grid\n(540 px)', 'Rod Object\n(600 tris)', 'Rod Shadow\n(600 tris)',
-             'Greeble Preview\n(Decimated)', 'Greeble Full\n(8,912 tris)']
-    ms = [1.7, 9.9, 12.0, 17.0, 57.0]
-    cols_c = ['#718096', '#2b6cb0', '#319795', '#38a169', '#d69e2e']
-    y = np.arange(len(tasks))[::-1]
-    ax.barh(y, ms, color=cols_c, height=0.58, edgecolor='#222222', lw=0.7)
-    for yi, v in zip(y, ms):
-        ax.text(v + 1.4, yi, f'{v:.1f} ms', va='center', ha='left', fontsize=8.5, fontweight='bold')
-    ax.axvline(16.7, color='#c53030', linestyle=':', linewidth=1.1, label='60 fps budget (16.7 ms)')
-    ax.set_xlim(0, 72)
-    ax.set_yticks(y)
-    ax.set_yticklabels(tasks, fontsize=8.5)
-    ax.set_xlabel('CPU Render Time per Frame (ms)')
-    ax.set_title('C. Pure-CPU Rendering Latency', fontweight='bold', pad=8)
-    ax.legend(frameon=False, loc='upper right', fontsize=8.2)
+    ax.set_xticklabels(cats, fontsize=8.2)
+    ax.set_ylabel('Contour IoU (Mean & Min–Max)')
+    ax.set_title('D. Fidelity to Archival Validation Bank (72 Frames)', fontweight='bold', pad=8)
 
     out = os.path.join(FIG_DIR, 'fig4_technical_validation.png')
     fig.savefig(out, bbox_inches='tight')
@@ -629,7 +659,7 @@ def make_fig7():
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 6.55)
     ax.axis('off')
-    ax.set_title('A. Experiment 2 Main Task Trial Sequence (Rotation Extrapolation)',
+    ax.set_title('A. Validation Experiment Trial Sequence (Rotation Extrapolation)',
                  fontsize=10.5, fontweight='bold', loc='left', pad=10)
 
     # Render miniature stimulus frames for schematic (balanced centered yaw)

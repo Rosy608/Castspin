@@ -11,7 +11,7 @@
 
 **CastSpin** is an open-source, dependency-light Python toolbox (`numpy`, `pillow`, and standard-library `tkinter`) for generating, manipulating, and verifying dynamic 3D object–cast-shadow stimuli **without external 3D modeling or rendering software**. Researchers can import any arbitrary 3D triangle mesh (`.obj`, `.ply`, `.stl`, `.3ds`) or start immediately with built-in parametric bent-rod benchmarks, adjust up-axis orientation, rotation pivot, camera viewpoint, directional illumination, attached surface shading (`none` / `true` / `fake`), and continuous shadow–object phase mismatch (Delta), and batch-export verified 360-frame RGBA sprite libraries (with an optional headless Blender Cycles backend).
 
-This repository contains the complete `CastSpin` Python package, anonymized trial-level behavioral data, MATLAB/Psychtoolbox-3 experimental programs, Python statistical reproduction scripts, and Supplementary Material S1 accompanying our *Behavior Research Methods* manuscript (modeled on the toolbox-validation framework of Goetz & Neider, 2025, <https://doi.org/10.3758/s13428-025-02856-3>).
+This repository contains the complete `CastSpin` Python package, stimulus-validation reproduction scripts, anonymized trial-level behavioral data, MATLAB/Psychtoolbox-3 experimental programs, Python statistical reproduction scripts, and Supplementary Material (Sections S1–S3) accompanying our *Behavior Research Methods* manuscript (modeled on the toolbox-validation framework of Goetz & Neider, 2025, <https://doi.org/10.3758/s13428-025-02856-3>).
 
 ---
 
@@ -20,12 +20,14 @@ This repository contains the complete `CastSpin` Python package, anonymized tria
 ```text
 .
 ├── README.md                     # This file
-├── Supplementary_Material.md     # Supplementary Material S1 (Pilot Study, N = 7)
+├── Supplementary_Material.md     # Supplementary Material (Sections S1-S3; Tables S1-S2, Fig. S1)
 ├── figures/
 │   ├── figS1_pilot_stick.png     # Supplementary Figure S1 (300 DPI)
 │   └── source_panels/            # Rendered source strips for Fig. 3 (mesh, shading, Cycles)
 ├── scripts/
-│   └── generate_figures.py       # Reproduces all 8 publication figures (fig1-fig7, figS1) at 300 DPI
+│   ├── generate_figures.py       # Reproduces all 8 publication figures (fig1-fig7, figS1) at 300 DPI
+│   ├── validate_stimuli.py       # Reproduces Section 3 stimulus validation (CPU/Cycles, formats, shading, V1-V7)
+│   └── stimulus_validation.json  # Reference stimulus validation summary (Tables 1-2 & Fig. 4)
 ├── castspin/                     # Pip-installable CastSpin Python toolbox
 │   ├── castspin/                 # 13 core modules + bundled assets/*.obj
 │   ├── tools/                    # 7 regression, benchmark, and fitting scripts
@@ -34,9 +36,9 @@ This repository contains the complete `CastSpin` Python package, anonymized tria
 │   ├── README.md
 │   └── launch_castspin.bat
 └── data/
-    ├── 01_stick_7subj/           # Pilot study (N = 7, 2AFC illuminant discrimination)
-    ├── 02_angle_21subj/          # Experiment 1 (N = 21 primary / 22 sensitivity)
-    └── 03_partD_30subj/          # Experiment 2 (N = 30, 12,756 main + 4,800 detection trials)
+    ├── 01_stick_7subj/           # Preliminary 2AFC feasibility study (N = 7; Supplementary Section S1)
+    ├── 02_angle_21subj/          # Pilot study (N = 21 primary / N = 22 sensitivity; Table S1)
+    └── 03_partD_30subj/          # Validation experiment (N = 30; Cohort 1 = COH1, Cohort 2 = COH2-COH4)
 ```
 
 ---
@@ -66,21 +68,25 @@ python -m castspin compose --stim out/chair --delta -10 --light LL --out out/cha
 Install analysis dependencies (`numpy`, `pandas`, `scipy`, `matplotlib`) and run:
 
 ```bash
-# Pilot (N = 7, Supplementary Material S1)
+# Preliminary 2AFC feasibility study (N = 7, Supplementary Section S1)
 cd data/01_stick_7subj/analysis && python analyze_stick.py
 
-# Experiment 1 (N = 21 primary / N = 22 sensitivity)
+# Pilot study (N = 21 primary / N = 22 sensitivity; Supplementary Section S2)
 cd data/02_angle_21subj/analysis && python analyze_1011.py && python bayes_1011.py
 
-# Experiment 2 (N = 30, main task + static/dynamic detection)
+# Validation experiment (N = 30, main task + static/dynamic detection; Supplementary Section S3)
 cd data/03_partD_30subj/analysis && python run_analysis.py
 ```
 
-### 3. Reproduce Publication Figures
+### 3. Reproduce Stimulus Validation & Publication Figures
 
 From the repository root:
 
 ```bash
+# Reproduce stimulus validation on bundled open assets (add --cycles if Blender is installed)
+python scripts/validate_stimuli.py
+
+# Reproduce all 8 publication figures at 300 DPI
 python scripts/generate_figures.py
 ```
 

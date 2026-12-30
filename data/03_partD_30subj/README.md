@@ -1,6 +1,6 @@
-# Experiment 2 (`03_partD_30subj`, N = 30)
+# Validation Experiment (`03_partD_30subj`, N = 30)
 
-Dynamic orientation extrapolation under degraded object-shape cues (long vs. short rod morph) paired with static and dynamic mismatch-detection calibration (12,756 formal main trials, 2,400 static detection trials, 2,400 dynamic detection trials).
+Main behavioral validation experiment: dynamic orientation extrapolation under degraded object-shape cues (long vs. short rod morph) paired with static and dynamic mismatch-detection calibration (12,756 formal main trials, 2,400 static detection trials, 2,400 dynamic detection trials). In the manuscript, `COH1` (n = 17) is reported as Cohort 1 and the three identically orthogonalized recruitment batches (`COH2`–`COH4`, n = 13) are reported jointly as Cohort 2.
 
 - `data/` — Anonymized participant CSV trial logs (`partD/`, `partD_detect/`, `partD_detect_dyn/`, `partD_practice/`) and `subject_roster.csv`.
 - `docs/` — Statistical methodology documentation (`analysis_methods.md`).
